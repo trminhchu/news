@@ -1,0 +1,19 @@
+{
+  "name": "@news/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node build.mjs --watch",
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@news/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/google-apps-script": "^1.0.10",
+    "esbuild": "^0.25.0"
+  }
+}

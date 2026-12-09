@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": ["node", "google-apps-script"],
+    "noEmit": true,
+    "paths": {
+      "@news/shared": ["../../packages/shared/src/index.ts"],
+      "@news/shared/*": ["../../packages/shared/src/*"]
+    }
+  },
+  "include": ["src/**/*", "build.mjs"]
+}
