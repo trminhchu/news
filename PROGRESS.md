@@ -119,3 +119,23 @@
 
 - Phase 6 Step 5 **[HUMAN]**: Create the Cloudflare Pages project and a deploy hook, store the hook URL in Apps Script `ScriptProperties` as `DEPLOY_HOOK_URL`, and add a 10-minute time-driven trigger for `checkScheduledRebuild`.
 - Proceed to Phase 7: Hardening and release.
+
+## Phase 7: Hardening and release
+
+### Done
+
+- Added structured JSON error logging (`apps/api/src/logger.ts`) wired into `apps/api/src/router.ts` and `apps/api/src/deployHook.ts` (never logging `idToken`), with unit tests in `apps/api/src/logger.test.ts`.
+- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `lint`, `typecheck`, `test`, `build`, and Playwright E2E.
+- Ran Lighthouse audits on home (`/`) and prerendered article (`/article/regional-grid-interconnect-corridor-expands.html`) pages.
+- Wrote `README.md` covering clean-clone setup, environment variables, deployment, rollback, and spreadsheet backup.
+
+### Verified
+
+- Lighthouse (headless Chromium against `vite preview` of `apps/web/dist`):
+  - Home (`/`): Performance `97`, Accessibility `100`, SEO `100`.
+  - Article (`/article/regional-grid-interconnect-corridor-expands.html`): Performance `100`, Accessibility `100`, SEO `100`.
+- `pnpm test`, `pnpm lint`, `pnpm typecheck`, and `pnpm build` all pass.
+
+### Open
+
+- Remaining **[HUMAN]** production setup from Phase 6 Step 5: create Cloudflare Pages project + deploy hook, set `GOOGLE_CLIENT_ID` and `DEPLOY_HOOK_URL` in Apps Script `ScriptProperties`, and add the 10-minute trigger for `checkScheduledRebuild`. Also push the updated Apps Script bundle (`clasp push --force` + `clasp deploy`) to include `logger.ts`.

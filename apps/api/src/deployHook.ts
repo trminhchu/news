@@ -1,5 +1,6 @@
 import type { Article } from '@news/shared';
 import type { PropertyStore } from './cache.js';
+import { logStructuredError, type ErrorLogger } from './logger.js';
 import { listAllArticles } from './repo/newsRepo.js';
 import type { SheetsDependencies } from './repo/sheets.js';
 
@@ -14,6 +15,7 @@ export interface HookPoster {
 export interface DeployHookDependencies extends SheetsDependencies {
   properties?: PropertyStore;
   hookPoster?: HookPoster;
+  logger?: ErrorLogger;
   now?: () => number;
 }
 
@@ -84,5 +86,14 @@ export function triggerDeployIfNeeded(deps?: DeployHookDependencies): {
     return { triggered: true, reason: isDirty ? 'dirty' : 'scheduled_due' };
   }
 
+  logStructuredError(
+    {
+      action: 'checkScheduledRebuild',
+      code: 'DEPLOY_HOOK_FAILED',
+      message: `Deploy hook returned HTTP ${status}`,
+      nowMs,
+    },
+    deps?.logger,
+  );
   return { triggered: false, reason: 'hook_failed' };
 }

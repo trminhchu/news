@@ -19,13 +19,19 @@ import {
   handleList,
   type HandlerDependencies,
 } from './handlers/publicHandlers.js';
+import { logStructuredError, type ErrorLogger } from './logger.js';
 
 function errorResponse(code: ApiErrorCode, message: string): ApiResponse<never> {
   return { ok: false, error: { code, message } };
 }
 
-function handleError(error: unknown): ApiResponse<never> {
+function handleError(
+  error: unknown,
+  action: string,
+  logger?: ErrorLogger,
+): ApiResponse<never> {
   if (error instanceof ApiHandlerError) {
+    logStructuredError({ action, code: error.code, message: error.message, error }, logger);
     return errorResponse(error.code, error.message);
   }
   if (error instanceof ZodError || (error instanceof Error && error.name === 'ZodError')) {
@@ -34,17 +40,20 @@ function handleError(error: unknown): ApiResponse<never> {
     const message = issue
       ? `${issue.path.join('.') || 'input'}: ${issue.message}`
       : 'Invalid request parameters';
+    logStructuredError({ action, code: 'BAD_REQUEST', message, error }, logger);
     return errorResponse('BAD_REQUEST', message);
   }
-  return errorResponse('INTERNAL', error instanceof Error ? error.message : 'Internal server error');
+  const message = error instanceof Error ? error.message : 'Internal server error';
+  logStructuredError({ action, code: 'INTERNAL', message, error }, logger);
+  return errorResponse('INTERNAL', message);
 }
 
 export function handleGetRequest(
   params: Record<string, string | undefined>,
-  deps?: HandlerDependencies,
+  deps?: HandlerDependencies & { logger?: ErrorLogger },
 ): ApiResponse<unknown> {
+  const action = (params.action ?? '').trim();
   try {
-    const action = (params.action ?? '').trim();
     switch (action) {
       case 'health':
         return { ok: true, data: handleHealth(deps) };
@@ -58,24 +67,35 @@ export function handleGetRequest(
         return { ok: true, data: handleCategories(deps) };
       case 'feed':
         return { ok: true, data: handleFeed(params, deps) };
-      default:
-        return errorResponse('BAD_REQUEST', `Unknown action "${action}"`);
+      default: {
+        const message = `Unknown action "${action}"`;
+        logStructuredError({ action: action || 'unknown', code: 'BAD_REQUEST', message }, deps?.logger);
+        return errorResponse('BAD_REQUEST', message);
+      }
     }
   } catch (error) {
-    return handleError(error);
+    return handleError(error, action || 'unknown', deps?.logger);
   }
 }
 
 export function handlePostRequest(
   rawBody: string,
-  deps?: AdminDependencies,
+  deps?: AdminDependencies & { logger?: ErrorLogger },
 ): ApiResponse<unknown> {
+  let actionLabel = 'post';
   try {
     if (!rawBody || rawBody.trim().length === 0) {
+      logStructuredError(
+        { action: actionLabel, code: 'BAD_REQUEST', message: 'Request body is required' },
+        deps?.logger,
+      );
       return errorResponse('BAD_REQUEST', 'Request body is required');
     }
 
-    const parsedJson = JSON.parse(rawBody) as unknown;
+    const parsedJson = JSON.parse(rawBody) as { action?: unknown };
+    if (typeof parsedJson?.action === 'string' && parsedJson.action.trim()) {
+      actionLabel = parsedJson.action.trim();
+    }
     const request = adminRequestSchema.parse(parsedJson);
 
     verifyAdminToken(request.idToken, deps);
@@ -96,8 +116,12 @@ export function handlePostRequest(
     }
   } catch (error) {
     if (error instanceof SyntaxError) {
+      logStructuredError(
+        { action: actionLabel, code: 'BAD_REQUEST', message: 'Invalid JSON body', error },
+        deps?.logger,
+      );
       return errorResponse('BAD_REQUEST', 'Invalid JSON body');
     }
-    return handleError(error);
+    return handleError(error, actionLabel, deps?.logger);
   }
 }
