@@ -48,11 +48,34 @@ function decodeBase64Url(input: string): Uint8Array {
 }
 
 function utf8ToBytes(text: string): Uint8Array {
-  return new TextEncoder().encode(text);
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(text);
+  }
+  if (typeof Utilities !== 'undefined' && typeof Utilities.newBlob === 'function') {
+    const signed = Utilities.newBlob(text).getBytes();
+    return Uint8Array.from(signed, (b) => b & 0xff);
+  }
+  const encoded = unescape(encodeURIComponent(text));
+  const bytes = new Uint8Array(encoded.length);
+  for (let i = 0; i < encoded.length; i += 1) {
+    bytes[i] = encoded.charCodeAt(i);
+  }
+  return bytes;
 }
 
 function bytesToUtf8(bytes: Uint8Array): string {
-  return new TextDecoder().decode(bytes);
+  if (typeof TextDecoder !== 'undefined') {
+    return new TextDecoder().decode(bytes);
+  }
+  if (typeof Utilities !== 'undefined' && typeof Utilities.newBlob === 'function') {
+    const signed = Array.from(bytes, (b) => (b > 127 ? b - 256 : b));
+    return Utilities.newBlob(signed).getDataAsString();
+  }
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return decodeURIComponent(escape(binary));
 }
 
 function computeHmacSha256(data: string, secret: string, deps?: JwtDependencies): Uint8Array {
