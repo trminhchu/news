@@ -241,35 +241,69 @@ export const adminListDataSchema = z.object({
 });
 export type AdminListData = z.infer<typeof adminListDataSchema>;
 
+export const adminSessionDataSchema = z.object({
+  editor: editorSchema,
+  expiresAt: isoDateTimeSchema,
+});
+export type AdminSessionData = z.infer<typeof adminSessionDataSchema>;
+
+export const adminLoginDataSchema = adminSessionDataSchema.extend({
+  sessionToken: z.string().min(1).optional(),
+});
+export type AdminLoginData = z.infer<typeof adminLoginDataSchema>;
+
+export const adminLogoutDataSchema = z.object({
+  loggedOut: z.literal(true),
+});
+export type AdminLogoutData = z.infer<typeof adminLogoutDataSchema>;
+
 export const adminRequestSchema = z.discriminatedUnion('action', [
   z.object({
-    action: z.literal('admin.list'),
+    action: z.literal('admin.login'),
     idToken: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal('admin.session'),
+    sessionToken: z.string().min(1).optional(),
+    idToken: z.string().min(1).optional(),
+  }),
+  z.object({
+    action: z.literal('admin.logout'),
+  }),
+  z.object({
+    action: z.literal('admin.list'),
+    idToken: z.string().min(1).optional(),
+    sessionToken: z.string().min(1).optional(),
     payload: adminListQuerySchema.optional(),
   }),
   z.object({
     action: z.literal('admin.get'),
-    idToken: z.string().min(1),
+    idToken: z.string().min(1).optional(),
+    sessionToken: z.string().min(1).optional(),
     payload: adminGetInputSchema,
   }),
   z.object({
     action: z.literal('admin.create'),
-    idToken: z.string().min(1),
+    idToken: z.string().min(1).optional(),
+    sessionToken: z.string().min(1).optional(),
     payload: createArticleInputSchema,
   }),
   z.object({
     action: z.literal('admin.update'),
-    idToken: z.string().min(1),
+    idToken: z.string().min(1).optional(),
+    sessionToken: z.string().min(1).optional(),
     payload: updateArticleInputSchema,
   }),
   z.object({
     action: z.literal('admin.publish'),
-    idToken: z.string().min(1),
+    idToken: z.string().min(1).optional(),
+    sessionToken: z.string().min(1).optional(),
     payload: adminPublishInputSchema,
   }),
   z.object({
     action: z.literal('admin.unpublish'),
-    idToken: z.string().min(1),
+    idToken: z.string().min(1).optional(),
+    sessionToken: z.string().min(1).optional(),
     payload: adminUnpublishInputSchema,
   }),
 ]);

@@ -1,10 +1,14 @@
-import type { Editor } from '@news/shared';
+import type { AdminSessionData, Editor } from '@news/shared';
 import type { PropertyStore } from './cache.js';
 import { ApiHandlerError } from './handlers/publicHandlers.js';
+import { signSessionJwt, verifySessionJwt, type JwtDependencies } from './jwt.js';
 import { listEditors } from './repo/newsRepo.js';
 import type { SheetsDependencies } from './repo/sheets.js';
 
 export const GOOGLE_CLIENT_ID_PROPERTY = 'GOOGLE_CLIENT_ID';
+export const SESSION_JWT_SECRET_PROPERTY = 'SESSION_JWT_SECRET';
+export const SESSION_TTL_SECONDS_PROPERTY = 'SESSION_TTL_SECONDS';
+export const DEFAULT_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
 const VALID_ISSUERS = new Set(['accounts.google.com', 'https://accounts.google.com']);
 
@@ -21,7 +25,7 @@ export interface HttpFetcher {
   fetch(url: string): { getResponseCode(): number; getContentText(): string };
 }
 
-export interface AuthDependencies extends SheetsDependencies {
+export interface AuthDependencies extends SheetsDependencies, JwtDependencies {
   properties?: PropertyStore;
   httpFetcher?: HttpFetcher;
   now?: () => number;
@@ -92,4 +96,92 @@ export function verifyAdminToken(idToken: string, deps?: AuthDependencies): Edit
   }
 
   return editor;
+}
+
+function getSessionSecret(deps?: AuthDependencies): string {
+  const props = deps?.properties ?? PropertiesService.getScriptProperties();
+  const secret = props.getProperty(SESSION_JWT_SECRET_PROPERTY)?.trim();
+  if (!secret) {
+    throw new ApiHandlerError('INTERNAL', `${SESSION_JWT_SECRET_PROPERTY} is not configured`);
+  }
+  return secret;
+}
+
+function getSessionTtlSeconds(deps?: AuthDependencies): number {
+  const props = deps?.properties ?? PropertiesService.getScriptProperties();
+  const raw = props.getProperty(SESSION_TTL_SECONDS_PROPERTY)?.trim();
+  if (!raw) {
+    return DEFAULT_SESSION_TTL_SECONDS;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    return DEFAULT_SESSION_TTL_SECONDS;
+  }
+  return parsed;
+}
+
+export function issueAdminSession(
+  editor: Editor,
+  deps?: AuthDependencies,
+): AdminSessionData & { sessionToken: string } {
+  const secret = getSessionSecret(deps);
+  const ttlSeconds = getSessionTtlSeconds(deps);
+  const { token, claims } = signSessionJwt(
+    {
+      email: editor.email,
+      name: editor.name,
+      role: editor.role,
+      ttlSeconds,
+    },
+    secret,
+    deps,
+  );
+  return {
+    editor,
+    sessionToken: token,
+    expiresAt: new Date(claims.exp * 1000).toISOString(),
+  };
+}
+
+export function verifyAdminSessionToken(
+  sessionToken: string,
+  deps?: AuthDependencies,
+): AdminSessionData {
+  const token = sessionToken.trim();
+  if (!token) {
+    throw new ApiHandlerError('UNAUTHORIZED', 'Missing session token');
+  }
+
+  const secret = getSessionSecret(deps);
+  const claims = verifySessionJwt(token, secret, deps);
+  if (!claims) {
+    throw new ApiHandlerError('UNAUTHORIZED', 'Invalid or expired session token');
+  }
+
+  const email = claims.sub.trim().toLowerCase();
+  const editors = listEditors(deps);
+  const editor = editors.find(
+    (candidate) => candidate.active && candidate.email.trim().toLowerCase() === email,
+  );
+  if (!editor) {
+    throw new ApiHandlerError('UNAUTHORIZED', 'Account is not an active editor');
+  }
+
+  return {
+    editor,
+    expiresAt: new Date(claims.exp * 1000).toISOString(),
+  };
+}
+
+export function authenticateAdminRequest(
+  auth: { sessionToken?: string; idToken?: string },
+  deps?: AuthDependencies,
+): Editor {
+  if (auth.sessionToken && auth.sessionToken.trim().length > 0) {
+    return verifyAdminSessionToken(auth.sessionToken, deps).editor;
+  }
+  if (auth.idToken && auth.idToken.trim().length > 0) {
+    return verifyAdminToken(auth.idToken, deps);
+  }
+  throw new ApiHandlerError('UNAUTHORIZED', 'Missing admin session or ID token');
 }

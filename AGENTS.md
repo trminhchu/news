@@ -50,7 +50,7 @@ When adding a new feature across the stack:
 - **Query defaults**: `staleTime` 5 minutes, max 2 retries for `BUSY` and `INTERNAL` (network) errors, 20 s timeout (`apps/web/src/lib/api.ts`, `queries.ts`).
 - **Markdown**: Render with `react-markdown` and `skipHtml` (raw HTML disabled).
 - **Images**: Fixed `16/9` aspect ratios; `loading="lazy"` on cards, `loading="eager"` on hero and article cover.
-- **Admin (`/admin/*`)**: Lazy-loaded via `React.lazy` in `apps/web/src/App.tsx`. Keep Google ID token in React state (memory only). Preserve unsaved drafts on `UNAUTHORIZED` token expiry and warn before leaving with unsaved changes.
+- **Admin (`/admin/*`)**: Lazy-loaded via `React.lazy` in `apps/web/src/App.tsx`. Admin login exchanges a Google ID token (`admin.login`) for an HS256 JWT stored in an `HttpOnly; Secure; SameSite=Lax` cookie (`admin_session`) by the `/api` Cloudflare Pages proxy (`apps/web/functions/api.ts`), and restores the session across reloads via `admin.session`. Preserve unsaved drafts on `UNAUTHORIZED` token expiry and warn before leaving with unsaved changes.
 - **Prerender**: `apps/web` `build` runs `vite build && node scripts/prerender.ts` to output `dist/article/<slug>.html`, `dist/sitemap.xml`, `dist/rss.xml`, and `dist/robots.txt`, and fails the build if the API call fails.
 
 ## 4. Commands & Verification

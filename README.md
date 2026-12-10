@@ -62,6 +62,8 @@ A low-cost news publishing site backed by Google Sheets and Google Apps Script, 
 | --- | --- |
 | `SPREADSHEET_ID` | Google Spreadsheet ID (required if the Apps Script project is standalone). |
 | `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web Client ID used to verify `aud` on admin ID tokens. |
+| `SESSION_JWT_SECRET` | Shared high-entropy secret (set in both Apps Script Script Properties and Cloudflare Pages env) used to sign and verify admin HS256 session JWTs. |
+| `SESSION_TTL_SECONDS` | Optional admin session lifetime in seconds (defaults to `604800` / 7 days). |
 | `DEPLOY_HOOK_URL` | Cloudflare Pages deploy hook URL triggered on publish/unpublish/public edits or due scheduled articles. |
 
 ## Backend Setup & Deployment (`apps/api`)

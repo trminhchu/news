@@ -47,19 +47,22 @@ describe('seed data and mock API client', () => {
       expect('body' in techList.data.items[0]!).toBe(false);
     }
 
-    const created = await client.adminCreate('dev-token', {
-      title: 'Đà Nẵng Tech Hub Expands', // intentional diacritics test via slugify
-      summary: 'New hardware lab opens in Da Nang.',
-      body: 'Full article body content.',
-      categorySlug: 'technology',
-      tags: ['da-nang', 'hardware'],
-      coverUrl: 'https://images.example.com/articles/da-nang.jpg',
-      coverAlt: 'Modern innovation center facade',
-      authorName: 'Minh Tran',
-      status: 'draft',
-      featured: false,
-      publishedAt: '2026-12-08T12:00:00Z',
-    });
+    const created = await client.adminCreate(
+      {
+        title: 'Đà Nẵng Tech Hub Expands', // intentional diacritics test via slugify
+        summary: 'New hardware lab opens in Da Nang.',
+        body: 'Full article body content.',
+        categorySlug: 'technology',
+        tags: ['da-nang', 'hardware'],
+        coverUrl: 'https://images.example.com/articles/da-nang.jpg',
+        coverAlt: 'Modern innovation center facade',
+        authorName: 'Minh Tran',
+        status: 'draft',
+        featured: false,
+        publishedAt: '2026-12-08T12:00:00Z',
+      },
+      'dev-token',
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) {
       return;
@@ -68,20 +71,26 @@ describe('seed data and mock API client', () => {
     expect(created.data.version).toBe(1);
 
     currentMs += 1000;
-    const conflict = await client.adminUpdate('dev-token', {
-      id: created.data.id,
-      version: 99,
-      title: 'Stale Write Attempt',
-    });
+    const conflict = await client.adminUpdate(
+      {
+        id: created.data.id,
+        version: 99,
+        title: 'Stale Write Attempt',
+      },
+      'dev-token',
+    );
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) {
       expect(conflict.error.code).toBe('CONFLICT');
     }
 
-    const published = await client.adminPublish('dev-token', {
-      id: created.data.id,
-      version: created.data.version,
-    });
+    const published = await client.adminPublish(
+      {
+        id: created.data.id,
+        version: created.data.version,
+      },
+      'dev-token',
+    );
     expect(published.ok).toBe(true);
     if (published.ok) {
       expect(published.data.status).toBe('published');
@@ -117,13 +126,38 @@ describe('seed data and mock API client', () => {
       fetchImpl: mockFetch,
     });
 
-    const res = await client.adminList('test-id-token', { page: 1, pageSize: 20 });
+    const res = await client.adminList({ page: 1, pageSize: 20 }, 'test-id-token');
     expect(res.ok).toBe(true);
     expect(capturedUrl).toBe('https://script.google.com/macros/s/test/exec');
     expect(capturedInit?.method).toBe('POST');
     expect(capturedInit?.redirect).toBe('follow');
+    expect(capturedInit?.credentials).toBe('same-origin');
     expect((capturedInit?.headers as Record<string, string>)['Content-Type']).toBe(
       'text/plain;charset=utf-8',
     );
+  });
+
+  it('supports mock adminLogin, adminSession, and adminLogout', async () => {
+    const client = createNewsApiClient({ apiUrl: '' });
+    const initialSession = await client.adminSession();
+    expect(initialSession.ok).toBe(false);
+
+    const loginRes = await client.adminLogin('mock-google-token');
+    expect(loginRes.ok).toBe(true);
+    if (loginRes.ok) {
+      expect(loginRes.data.editor.active).toBe(true);
+    }
+
+    const activeSession = await client.adminSession();
+    expect(activeSession.ok).toBe(true);
+
+    const listRes = await client.adminList({ page: 1, pageSize: 5 });
+    expect(listRes.ok).toBe(true);
+
+    const logoutRes = await client.adminLogout();
+    expect(logoutRes.ok).toBe(true);
+
+    const afterLogout = await client.adminSession();
+    expect(afterLogout.ok).toBe(false);
   });
 });

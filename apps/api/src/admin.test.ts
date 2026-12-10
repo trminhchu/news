@@ -1,6 +1,11 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { articleSchema, SEED_ARTICLES } from '@news/shared';
-import { GOOGLE_CLIENT_ID_PROPERTY, type HttpFetcher } from './auth.js';
+import {
+  GOOGLE_CLIENT_ID_PROPERTY,
+  SESSION_JWT_SECRET_PROPERTY,
+  type HttpFetcher,
+} from './auth.js';
 import type { CacheStore, PropertyStore } from './cache.js';
 import { handleGetRequest, handlePostRequest } from './router.js';
 import {
@@ -109,8 +114,13 @@ function createMockFetcher(payload: unknown, status = 200): HttpFetcher {
 }
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
+const JWT_SECRET = 'test-jwt-secret-at-least-32-bytes-long';
 const NOW_MS = Date.parse('2026-12-09T12:00:00.000Z');
 const VALID_EXP = String(Math.floor((NOW_MS + 3600_000) / 1000));
+
+function nodeHmacSha256(data: string, secret: string): Uint8Array {
+  return new Uint8Array(createHmac('sha256', secret).update(data, 'utf8').digest());
+}
 
 function setupAdminEnv(overrides?: {
   tokenInfo?: unknown;
@@ -120,6 +130,7 @@ function setupAdminEnv(overrides?: {
   const spreadsheet = new MemorySpreadsheet();
   const properties = createMemoryProperties({
     [GOOGLE_CLIENT_ID_PROPERTY]: CLIENT_ID,
+    [SESSION_JWT_SECRET_PROPERTY]: JWT_SECRET,
   });
   const cache = createMemoryCache();
 
@@ -149,6 +160,7 @@ function setupAdminEnv(overrides?: {
     httpFetcher,
     lock: createLock(overrides?.lockAcquired ?? true),
     now: () => NOW_MS,
+    hmacSha256: nodeHmacSha256,
   };
 }
 
@@ -403,5 +415,55 @@ describe('admin mutations, conflicts, locks, and formula escaping', () => {
     const updated = articleSchema.parse(updateRes.data);
     expect(updated.sourceName).toBe('Engineering Blog');
     expect(updated.sourceUrl).toBe('https://engineering.example.com/post-1');
+  });
+
+  it('mints session JWT on admin.login, validates admin.session, and revokes deactivated editors', () => {
+    const deps = setupAdminEnv();
+
+    const loginRes = handlePostRequest(
+      JSON.stringify({ action: 'admin.login', idToken: 'valid-google-token' }),
+      deps,
+    );
+    expect(loginRes.ok).toBe(true);
+    if (!loginRes.ok) return;
+
+    const loginData = loginRes.data as {
+      editor: { email: string; active: boolean };
+      sessionToken: string;
+      expiresAt: string;
+    };
+    expect(loginData.editor.email).toBe('editor@example.com');
+    expect(typeof loginData.sessionToken).toBe('string');
+    expect(loginData.sessionToken.split('.')).toHaveLength(3);
+
+    // Subsequent admin.session & admin.list work with sessionToken alone
+    const sessionRes = handlePostRequest(
+      JSON.stringify({ action: 'admin.session', sessionToken: loginData.sessionToken }),
+      deps,
+    );
+    expect(sessionRes.ok).toBe(true);
+
+    const listRes = handlePostRequest(
+      JSON.stringify({
+        action: 'admin.list',
+        sessionToken: loginData.sessionToken,
+        payload: { page: 1, pageSize: 5 },
+      }),
+      deps,
+    );
+    expect(listRes.ok).toBe(true);
+
+    // Deactivate editor in Editors sheet -> session is immediately rejected
+    const editorsSheet = deps.spreadsheet.sheets.get(EDITORS_SHEET)!;
+    editorsSheet.getRange(2, 4, 1, 1).setValues([['false']]);
+
+    const revokedRes = handlePostRequest(
+      JSON.stringify({ action: 'admin.session', sessionToken: loginData.sessionToken }),
+      deps,
+    );
+    expect(revokedRes).toEqual({
+      ok: false,
+      error: { code: 'UNAUTHORIZED', message: 'Account is not an active editor' },
+    });
   });
 });

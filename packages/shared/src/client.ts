@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   adminListDataSchema,
   adminListQuerySchema,
+  adminLogoutDataSchema,
+  adminSessionDataSchema,
   apiResponseSchema,
   articleDataSchema,
   articleQuerySchema,
@@ -19,7 +21,9 @@ import {
   updateArticleInputSchema,
   type AdminListData,
   type AdminListQuery,
+  type AdminLogoutData,
   type AdminPublishInput,
+  type AdminSessionData,
   type AdminUnpublishInput,
   type ApiResponse,
   type Article,
@@ -29,6 +33,7 @@ import {
   type CategoriesData,
   type Category,
   type CreateArticleInput,
+  type Editor,
   type FeedData,
   type FeedQuery,
   type HealthData,
@@ -47,12 +52,15 @@ export interface NewsApiClient {
   getArticle(query: ArticleQuery): Promise<ApiResponse<ArticleData>>;
   getCategories(): Promise<ApiResponse<CategoriesData>>;
   getFeed(query?: Partial<FeedQuery>): Promise<ApiResponse<FeedData>>;
-  adminList(idToken: string, query?: Partial<AdminListQuery>): Promise<ApiResponse<AdminListData>>;
-  adminGet(idToken: string, id: string): Promise<ApiResponse<Article>>;
-  adminCreate(idToken: string, payload: CreateArticleInput): Promise<ApiResponse<Article>>;
-  adminUpdate(idToken: string, payload: UpdateArticleInput): Promise<ApiResponse<Article>>;
-  adminPublish(idToken: string, payload: AdminPublishInput): Promise<ApiResponse<Article>>;
-  adminUnpublish(idToken: string, payload: AdminUnpublishInput): Promise<ApiResponse<Article>>;
+  adminLogin(idToken: string): Promise<ApiResponse<AdminSessionData>>;
+  adminSession(): Promise<ApiResponse<AdminSessionData>>;
+  adminLogout(): Promise<ApiResponse<AdminLogoutData>>;
+  adminList(query?: Partial<AdminListQuery>, idToken?: string): Promise<ApiResponse<AdminListData>>;
+  adminGet(id: string, idToken?: string): Promise<ApiResponse<Article>>;
+  adminCreate(payload: CreateArticleInput, idToken?: string): Promise<ApiResponse<Article>>;
+  adminUpdate(payload: UpdateArticleInput, idToken?: string): Promise<ApiResponse<Article>>;
+  adminPublish(payload: AdminPublishInput, idToken?: string): Promise<ApiResponse<Article>>;
+  adminUnpublish(payload: AdminUnpublishInput, idToken?: string): Promise<ApiResponse<Article>>;
 }
 
 export interface CreateNewsApiClientOptions {
@@ -132,11 +140,67 @@ export function createMockNewsApiClient(options: {
     return candidate;
   };
 
-  const requireToken = (idToken: string): ApiResponse<never> | null => {
-    if (!idToken || idToken.trim().length === 0) {
-      return err('UNAUTHORIZED', 'Missing admin token');
+  const MOCK_SESSION_KEY = 'news_mock_admin_session';
+  const MOCK_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const MOCK_EDITOR: Editor = {
+    email: 'editor@news.example.com',
+    name: 'Mock Editor',
+    role: 'admin',
+    active: true,
+  };
+
+  function readMockSession(): AdminSessionData | null {
+    if (sessionData) {
+      if (Date.parse(sessionData.expiresAt) > nowFn()) {
+        return sessionData;
+      }
+      sessionData = null;
     }
-    return null;
+    try {
+      const storage = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+      const raw = storage?.getItem(MOCK_SESSION_KEY);
+      if (!raw) {
+        return null;
+      }
+      const parsed = adminSessionDataSchema.safeParse(JSON.parse(raw));
+      if (!parsed.success || Date.parse(parsed.data.expiresAt) <= nowFn()) {
+        storage?.removeItem(MOCK_SESSION_KEY);
+        return null;
+      }
+      sessionData = parsed.data;
+      return sessionData;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeMockSession(data: AdminSessionData | null): void {
+    sessionData = data;
+    try {
+      const storage = (globalThis as { sessionStorage?: Storage }).sessionStorage;
+      if (!storage) {
+        return;
+      }
+      if (data) {
+        storage.setItem(MOCK_SESSION_KEY, JSON.stringify(data));
+      } else {
+        storage.removeItem(MOCK_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }
+
+  let sessionData: AdminSessionData | null = null;
+
+  const requireAuth = (idToken?: string): ApiResponse<never> | null => {
+    if (idToken && idToken.trim().length > 0) {
+      return null;
+    }
+    if (readMockSession()) {
+      return null;
+    }
+    return err('UNAUTHORIZED', 'Missing admin session');
   };
 
   return {
@@ -219,8 +283,33 @@ export function createMockNewsApiClient(options: {
       });
     },
 
-    async adminList(idToken, query = {}) {
-      const authError = requireToken(idToken);
+    async adminLogin(idToken) {
+      if (!idToken || idToken.trim().length === 0) {
+        return err('UNAUTHORIZED', 'Missing ID token');
+      }
+      const nextSession: AdminSessionData = {
+        editor: MOCK_EDITOR,
+        expiresAt: new Date(nowFn() + MOCK_SESSION_TTL_MS).toISOString(),
+      };
+      writeMockSession(nextSession);
+      return ok(adminSessionDataSchema, nextSession);
+    },
+
+    async adminSession() {
+      const current = readMockSession();
+      if (!current) {
+        return err('UNAUTHORIZED', 'No active session');
+      }
+      return ok(adminSessionDataSchema, current);
+    },
+
+    async adminLogout() {
+      writeMockSession(null);
+      return ok(adminLogoutDataSchema, { loggedOut: true });
+    },
+
+    async adminList(query = {}, idToken) {
+      const authError = requireAuth(idToken);
       if (authError) {
         return authError;
       }
@@ -252,8 +341,8 @@ export function createMockNewsApiClient(options: {
       });
     },
 
-    async adminGet(idToken, id) {
-      const authError = requireToken(idToken);
+    async adminGet(id, idToken) {
+      const authError = requireAuth(idToken);
       if (authError) {
         return authError;
       }
@@ -264,8 +353,8 @@ export function createMockNewsApiClient(options: {
       return ok(articleSchema, found);
     },
 
-    async adminCreate(idToken, payload) {
-      const authError = requireToken(idToken);
+    async adminCreate(payload, idToken) {
+      const authError = requireAuth(idToken);
       if (authError) {
         return authError;
       }
@@ -299,8 +388,8 @@ export function createMockNewsApiClient(options: {
       return ok(articleSchema, created);
     },
 
-    async adminUpdate(idToken, payload) {
-      const authError = requireToken(idToken);
+    async adminUpdate(payload, idToken) {
+      const authError = requireAuth(idToken);
       if (authError) {
         return authError;
       }
@@ -345,8 +434,8 @@ export function createMockNewsApiClient(options: {
       return ok(articleSchema, updated);
     },
 
-    async adminPublish(idToken, payload) {
-      const authError = requireToken(idToken);
+    async adminPublish(payload, idToken) {
+      const authError = requireAuth(idToken);
       if (authError) {
         return authError;
       }
@@ -371,8 +460,8 @@ export function createMockNewsApiClient(options: {
       return ok(articleSchema, updated);
     },
 
-    async adminUnpublish(idToken, payload) {
-      const authError = requireToken(idToken);
+    async adminUnpublish(payload, idToken) {
+      const authError = requireAuth(idToken);
       if (authError) {
         return authError;
       }
@@ -454,20 +543,28 @@ export function createHttpNewsApiClient(options: {
 
   async function requestPost<T>(
     action: string,
-    idToken: string,
     payload: unknown,
     dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    idToken?: string,
   ): Promise<ApiResponse<T>> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
+      const bodyObj: Record<string, unknown> = { action };
+      if (idToken !== undefined) {
+        bodyObj.idToken = idToken;
+      }
+      if (payload !== undefined) {
+        bodyObj.payload = payload;
+      }
       const response = await fetchFn(baseUrl, {
         method: 'POST',
         redirect: 'follow',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',
         },
-        body: JSON.stringify({ action, idToken, payload }),
+        body: JSON.stringify(bodyObj),
         signal: controller.signal,
       });
       const rawText = await response.text();
@@ -515,23 +612,32 @@ export function createHttpNewsApiClient(options: {
     getFeed(query = {}) {
       return requestGet('feed', { page: query.page, pageSize: query.pageSize }, feedDataSchema);
     },
-    adminList(idToken, query = {}) {
-      return requestPost('admin.list', idToken, query, adminListDataSchema);
+    adminLogin(idToken) {
+      return requestPost('admin.login', undefined, adminSessionDataSchema, idToken);
     },
-    adminGet(idToken, id) {
-      return requestPost('admin.get', idToken, { id }, articleSchema);
+    adminSession() {
+      return requestPost('admin.session', undefined, adminSessionDataSchema);
     },
-    adminCreate(idToken, payload) {
-      return requestPost('admin.create', idToken, payload, articleSchema);
+    adminLogout() {
+      return requestPost('admin.logout', undefined, adminLogoutDataSchema);
     },
-    adminUpdate(idToken, payload) {
-      return requestPost('admin.update', idToken, payload, articleSchema);
+    adminList(query = {}, idToken) {
+      return requestPost('admin.list', query, adminListDataSchema, idToken);
     },
-    adminPublish(idToken, payload) {
-      return requestPost('admin.publish', idToken, payload, articleSchema);
+    adminGet(id, idToken) {
+      return requestPost('admin.get', { id }, articleSchema, idToken);
     },
-    adminUnpublish(idToken, payload) {
-      return requestPost('admin.unpublish', idToken, payload, articleSchema);
+    adminCreate(payload, idToken) {
+      return requestPost('admin.create', payload, articleSchema, idToken);
+    },
+    adminUpdate(payload, idToken) {
+      return requestPost('admin.update', payload, articleSchema, idToken);
+    },
+    adminPublish(payload, idToken) {
+      return requestPost('admin.publish', payload, articleSchema, idToken);
+    },
+    adminUnpublish(payload, idToken) {
+      return requestPost('admin.unpublish', payload, articleSchema, idToken);
     },
   };
 }

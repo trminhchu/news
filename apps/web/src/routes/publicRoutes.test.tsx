@@ -138,21 +138,24 @@ describe('Public frontend states', () => {
 
   it('renders article without cover image and displays source section when present', async () => {
     const client = createNewsApiClient();
-    const created = await client.adminCreate('dev-token', {
-      title: 'Post Without Cover Image',
-      summary: 'A blog post with no cover image and a source link.',
-      body: 'Body content here.',
-      categorySlug: 'technology',
-      tags: ['blog'],
-      coverUrl: '',
-      coverAlt: '',
-      sourceName: 'Original Engineering Blog',
-      sourceUrl: 'https://original.example.com/post',
-      authorName: 'Minh Tran',
-      status: 'published',
-      featured: false,
-      publishedAt: '2026-12-01T10:00:00Z',
-    });
+    const created = await client.adminCreate(
+      {
+        title: 'Post Without Cover Image',
+        summary: 'A blog post with no cover image and a source link.',
+        body: 'Body content here.',
+        categorySlug: 'technology',
+        tags: ['blog'],
+        coverUrl: '',
+        coverAlt: '',
+        sourceName: 'Original Engineering Blog',
+        sourceUrl: 'https://original.example.com/post',
+        authorName: 'Minh Tran',
+        status: 'published',
+        featured: false,
+        publishedAt: '2026-12-01T10:00:00Z',
+      },
+      'dev-token',
+    );
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 

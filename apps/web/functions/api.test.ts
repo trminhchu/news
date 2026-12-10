@@ -1,12 +1,24 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   CACHE_VERSION_KEY,
   createApiProxy,
+  SESSION_COOKIE_NAME,
   type ApiEnv,
   type CacheLike,
   type KVNamespaceLike,
   type PagesContext,
 } from './api';
+
+function signTestJwt(
+  claims: Record<string, unknown>,
+  secret: string,
+): string {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const sig = createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
+  return `${header}.${payload}.${sig}`;
+}
 
 function createMemoryCache(): CacheLike {
   const store = new Map<string, Response>();
@@ -252,5 +264,177 @@ describe('Cloudflare Pages /api proxy', () => {
     expect(authRes.status).toBe(200);
     expect(await authRes.json()).toEqual({ ok: true, data: { version: '555' } });
     expect(await kv.get(CACHE_VERSION_KEY)).toBe('555');
+  });
+
+  it('sets HttpOnly cookie and strips sessionToken on admin.login, forwards cookie as sessionToken, and clears on logout', async () => {
+    const jwtSecret = 'edge-test-secret-32-bytes-minimum';
+    const nowMs = Date.parse('2026-12-10T12:00:00Z');
+    const validJwt = signTestJwt(
+      {
+        iss: 'news-admin',
+        aud: 'news-admin',
+        sub: 'editor@example.com',
+        email: 'editor@example.com',
+        name: 'Editor',
+        role: 'admin',
+        iat: Math.floor(nowMs / 1000),
+        exp: Math.floor(nowMs / 1000) + 3600,
+        jti: 'jti-1',
+      },
+      jwtSecret,
+    );
+
+    const forwardedBodies: Record<string, unknown>[] = [];
+    const proxy = createApiProxy({
+      cache: createMemoryCache(),
+      now: () => nowMs,
+      fetchImpl: async (_input, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        forwardedBodies.push(body);
+        if (body.action === 'admin.login') {
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              data: {
+                editor: { email: 'editor@example.com', name: 'Editor', role: 'admin', active: true },
+                expiresAt: '2026-12-10T13:00:00.000Z',
+                sessionToken: validJwt,
+              },
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: { items: [], total: 0, page: 1, pageSize: 20 },
+          }),
+          { status: 200 },
+        );
+      },
+    });
+
+    const env: ApiEnv = {
+      GAS_API_URL: 'https://script.google.com/macros/s/test/exec',
+      SESSION_JWT_SECRET: jwtSecret,
+    };
+
+    // 1. Login sets cookie and strips sessionToken from JSON body
+    const loginCtx = createContext(
+      new Request('https://news.example.com/api', {
+        method: 'POST',
+        headers: { Origin: 'https://news.example.com' },
+        body: JSON.stringify({ action: 'admin.login', idToken: 'google-id-tok' }),
+      }),
+      env,
+    );
+    const loginRes = await proxy.handlePost(loginCtx.context);
+    expect(loginRes.status).toBe(200);
+    const setCookie = loginRes.headers.get('Set-Cookie') ?? '';
+    expect(setCookie).toContain(`${SESSION_COOKIE_NAME}=${validJwt}`);
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Lax');
+    expect(setCookie).toContain('Secure');
+    const loginJson = (await loginRes.json()) as { ok: boolean; data: Record<string, unknown> };
+    expect(loginJson.ok).toBe(true);
+    expect(loginJson.data.sessionToken).toBeUndefined();
+
+    // 2. Subsequent admin.list with cookie injects sessionToken to GAS
+    const listCtx = createContext(
+      new Request('https://news.example.com/api', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://news.example.com',
+          Cookie: `${SESSION_COOKIE_NAME}=${validJwt}`,
+        },
+        body: JSON.stringify({ action: 'admin.list', payload: { page: 1, pageSize: 20 } }),
+      }),
+      env,
+    );
+    const listRes = await proxy.handlePost(listCtx.context);
+    expect(listRes.status).toBe(200);
+    expect(forwardedBodies[1]?.sessionToken).toBe(validJwt);
+
+    // 3. Logout clears cookie
+    const logoutCtx = createContext(
+      new Request('https://news.example.com/api', {
+        method: 'POST',
+        headers: { Origin: 'https://news.example.com' },
+        body: JSON.stringify({ action: 'admin.logout' }),
+      }),
+      env,
+    );
+    const logoutRes = await proxy.handlePost(logoutCtx.context);
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers.get('Set-Cookie')).toContain(`${SESSION_COOKIE_NAME}=;`);
+    expect(logoutRes.headers.get('Set-Cookie')).toContain('Max-Age=0');
+    expect(await logoutRes.json()).toEqual({ ok: true, data: { loggedOut: true } });
+  });
+
+  it('rejects expired/tampered session cookies at the edge and blocks cross-origin POSTs', async () => {
+    const jwtSecret = 'edge-test-secret-32-bytes-minimum';
+    const nowMs = Date.parse('2026-12-10T12:00:00Z');
+    let upstreamCalls = 0;
+
+    const proxy = createApiProxy({
+      cache: createMemoryCache(),
+      now: () => nowMs,
+      fetchImpl: async () => {
+        upstreamCalls += 1;
+        return new Response(JSON.stringify({ ok: true, data: {} }), { status: 200 });
+      },
+    });
+
+    const env: ApiEnv = {
+      GAS_API_URL: 'https://script.google.com/macros/s/test/exec',
+      SESSION_JWT_SECRET: jwtSecret,
+    };
+
+    // Missing cookie
+    const missingCtx = createContext(
+      new Request('https://news.example.com/api', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'admin.session' }),
+      }),
+      env,
+    );
+    const missingRes = await proxy.handlePost(missingCtx.context);
+    expect(missingRes.status).toBe(401);
+    expect(upstreamCalls).toBe(0);
+
+    // Expired JWT cookie
+    const expiredJwt = signTestJwt(
+      {
+        iss: 'news-admin',
+        aud: 'news-admin',
+        sub: 'editor@example.com',
+        exp: Math.floor(nowMs / 1000) - 10,
+      },
+      jwtSecret,
+    );
+    const expiredCtx = createContext(
+      new Request('https://news.example.com/api', {
+        method: 'POST',
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=${expiredJwt}` },
+        body: JSON.stringify({ action: 'admin.session' }),
+      }),
+      env,
+    );
+    const expiredRes = await proxy.handlePost(expiredCtx.context);
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.headers.get('Set-Cookie')).toContain('Max-Age=0');
+    expect(upstreamCalls).toBe(0);
+
+    // Cross-origin POST blocked
+    const csrfCtx = createContext(
+      new Request('https://news.example.com/api', {
+        method: 'POST',
+        headers: { Origin: 'https://evil.example.com' },
+        body: JSON.stringify({ action: 'admin.logout' }),
+      }),
+      env,
+    );
+    const csrfRes = await proxy.handlePost(csrfCtx.context);
+    expect(csrfRes.status).toBe(403);
   });
 });

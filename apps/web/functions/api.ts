@@ -12,6 +12,8 @@ export interface ApiEnv {
   GAS_API_URL?: string;
   DEVTHINGS_CACHE_KV?: KVNamespaceLike;
   CACHE_PURGE_SECRET?: string;
+  SESSION_JWT_SECRET?: string;
+  SESSION_TTL_SECONDS?: string;
 }
 
 export interface PagesContext {
@@ -29,8 +31,19 @@ export interface ApiProxyDependencies {
 export const CACHE_VERSION_KEY = 'CACHE_VERSION';
 export const KV_EDGE_TTL_SECONDS = 300;
 export const FALLBACK_EDGE_TTL_SECONDS = 60;
+export const SESSION_COOKIE_NAME = 'admin_session';
+export const DEFAULT_SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 const CACHEABLE_ACTIONS = new Set(['home', 'list', 'article', 'categories', 'feed']);
+const AUTHENTICATED_ADMIN_ACTIONS = new Set([
+  'admin.session',
+  'admin.list',
+  'admin.get',
+  'admin.create',
+  'admin.update',
+  'admin.publish',
+  'admin.unpublish',
+]);
 const MUTATING_ADMIN_ACTIONS = new Set([
   'admin.create',
   'admin.update',
@@ -52,10 +65,150 @@ function jsonResponse(
   });
 }
 
-function errorJsonResponse(code: string, message: string, status: number): Response {
+function errorJsonResponse(
+  code: string,
+  message: string,
+  status: number,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return jsonResponse(JSON.stringify({ ok: false, error: { code, message } }), status, {
     'Cache-Control': 'no-store',
+    ...extraHeaders,
   });
+}
+
+function parseCookie(cookieHeader: string | null, name: string): string | null {
+  if (!cookieHeader) {
+    return null;
+  }
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) {
+      continue;
+    }
+    const key = part.slice(0, eqIdx).trim();
+    if (key === name) {
+      const val = part.slice(eqIdx + 1).trim();
+      return val.length > 0 ? val : null;
+    }
+  }
+  return null;
+}
+
+function buildSessionCookie(token: string, maxAgeSeconds: number, isSecure: boolean): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${token}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/api',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+  if (isSecure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+function buildClearSessionCookie(isSecure: boolean): string {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/api',
+    'Max-Age=0',
+  ];
+  if (isSecure) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+function decodeBase64UrlBytes(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((input.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function verifyEdgeJwt(token: string, secret: string, nowMs: number): Promise<boolean> {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return false;
+  }
+  const [headerB64, payloadB64, sigB64] = parts as [string, string, string];
+  if (!headerB64 || !payloadB64 || !sigB64) {
+    return false;
+  }
+
+  try {
+    const header = JSON.parse(new TextDecoder().decode(decodeBase64UrlBytes(headerB64))) as {
+      alg?: unknown;
+      typ?: unknown;
+    };
+    if (header.alg !== 'HS256' || (header.typ !== undefined && header.typ !== 'JWT')) {
+      return false;
+    }
+
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify'],
+    );
+    const sigBytes = decodeBase64UrlBytes(sigB64);
+    const dataBytes = encoder.encode(`${headerB64}.${payloadB64}`);
+    const validSig = await crypto.subtle.verify(
+      'HMAC',
+      key,
+      sigBytes.buffer.slice(sigBytes.byteOffset, sigBytes.byteOffset + sigBytes.byteLength) as ArrayBuffer,
+      dataBytes.buffer.slice(dataBytes.byteOffset, dataBytes.byteOffset + dataBytes.byteLength) as ArrayBuffer,
+    );
+    if (!validSig) {
+      return false;
+    }
+
+    const claims = JSON.parse(new TextDecoder().decode(decodeBase64UrlBytes(payloadB64))) as {
+      iss?: unknown;
+      aud?: unknown;
+      sub?: unknown;
+      exp?: unknown;
+    };
+    if (
+      claims.iss !== 'news-admin' ||
+      claims.aud !== 'news-admin' ||
+      typeof claims.sub !== 'string' ||
+      !claims.sub.trim() ||
+      typeof claims.exp !== 'number'
+    ) {
+      return false;
+    }
+    return claims.exp * 1000 > nowMs;
+  } catch {
+    return false;
+  }
+}
+
+function getSessionMaxAgeSeconds(env: ApiEnv, expiresAt: unknown, nowMs: number): number {
+  const configured = Number(env.SESSION_TTL_SECONDS?.trim() ?? '');
+  if (Number.isInteger(configured) && configured > 0) {
+    return configured;
+  }
+  if (typeof expiresAt === 'string') {
+    const expMs = Date.parse(expiresAt);
+    if (Number.isFinite(expMs)) {
+      const diff = Math.floor((expMs - nowMs) / 1000);
+      if (diff > 0) {
+        return diff;
+      }
+    }
+  }
+  return DEFAULT_SESSION_TTL_SECONDS;
 }
 
 function getDefaultCache(): CacheLike | undefined {
@@ -203,9 +356,51 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
       );
     }
 
+    const requestUrl = new URL(request.url);
+    const isSecure = requestUrl.protocol === 'https:';
+    const originHeader = request.headers.get('Origin');
+    if (originHeader && originHeader !== requestUrl.origin) {
+      return errorJsonResponse('UNAUTHORIZED', 'Cross-origin request blocked', 403);
+    }
+
+    if (action === 'admin.logout') {
+      return jsonResponse(
+        JSON.stringify({ ok: true, data: { loggedOut: true } }),
+        200,
+        {
+          'Cache-Control': 'no-store',
+          'Set-Cookie': buildClearSessionCookie(isSecure),
+        },
+      );
+    }
+
     const gasApiUrl = env.GAS_API_URL?.trim();
     if (!gasApiUrl) {
       return errorJsonResponse('INTERNAL', 'GAS_API_URL is not configured', 500);
+    }
+
+    let forwardBody = rawBody;
+    const hasExplicitIdToken =
+      typeof parsedBody?.idToken === 'string' && parsedBody.idToken.trim().length > 0;
+
+    if (AUTHENTICATED_ADMIN_ACTIONS.has(action) && !hasExplicitIdToken) {
+      const sessionCookie = parseCookie(request.headers.get('Cookie'), SESSION_COOKIE_NAME);
+      if (!sessionCookie) {
+        return errorJsonResponse('UNAUTHORIZED', 'Missing admin session', 401);
+      }
+      const jwtSecret = env.SESSION_JWT_SECRET?.trim();
+      if (jwtSecret) {
+        const valid = await verifyEdgeJwt(sessionCookie, jwtSecret, nowFn());
+        if (!valid) {
+          return errorJsonResponse('UNAUTHORIZED', 'Invalid or expired admin session', 401, {
+            'Set-Cookie': buildClearSessionCookie(isSecure),
+          });
+        }
+      }
+      forwardBody = JSON.stringify({
+        ...(parsedBody ?? {}),
+        sessionToken: sessionCookie,
+      });
     }
 
     const upstreamRes = await fetchFn(gasApiUrl, {
@@ -214,7 +409,7 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: rawBody,
+      body: forwardBody,
     });
     const rawText = await upstreamRes.text();
     const parsedResponse = tryParseJson(rawText);
@@ -223,9 +418,36 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
       context.waitUntil(bumpCacheVersion(env.DEVTHINGS_CACHE_KV, nowFn));
     }
 
-    return jsonResponse(rawText, upstreamRes.status, {
+    const responseHeaders: Record<string, string> = {
       'Cache-Control': 'no-store',
-    });
+    };
+
+    if (action === 'admin.login' && upstreamRes.ok && parsedResponse?.ok === true) {
+      const data = parsedResponse.data as Record<string, unknown> | undefined;
+      const sessionToken =
+        data && typeof data.sessionToken === 'string' ? data.sessionToken.trim() : '';
+      if (sessionToken) {
+        const maxAge = getSessionMaxAgeSeconds(env, data?.expiresAt, nowFn());
+        responseHeaders['Set-Cookie'] = buildSessionCookie(sessionToken, maxAge, isSecure);
+        const sanitizedData = { ...data };
+        delete sanitizedData.sessionToken;
+        return jsonResponse(
+          JSON.stringify({ ok: true, data: sanitizedData }),
+          upstreamRes.status,
+          responseHeaders,
+        );
+      }
+    }
+
+    if (
+      AUTHENTICATED_ADMIN_ACTIONS.has(action) &&
+      parsedResponse?.ok === false &&
+      (parsedResponse.error as { code?: unknown } | undefined)?.code === 'UNAUTHORIZED'
+    ) {
+      responseHeaders['Set-Cookie'] = buildClearSessionCookie(isSecure);
+    }
+
+    return jsonResponse(rawText, upstreamRes.status, responseHeaders);
   }
 
   return { handleGet, handlePost };

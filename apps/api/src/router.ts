@@ -1,5 +1,10 @@
 import { adminRequestSchema, type ApiErrorCode, type ApiResponse, ZodError } from '@news/shared';
-import { verifyAdminToken } from './auth.js';
+import {
+  authenticateAdminRequest,
+  issueAdminSession,
+  verifyAdminSessionToken,
+  verifyAdminToken,
+} from './auth.js';
 import {
   handleAdminCreate,
   handleAdminGet,
@@ -98,20 +103,40 @@ export function handlePostRequest(
     }
     const request = adminRequestSchema.parse(parsedJson);
 
-    verifyAdminToken(request.idToken, deps);
-
     switch (request.action) {
+      case 'admin.login': {
+        const editor = verifyAdminToken(request.idToken, deps);
+        return { ok: true, data: issueAdminSession(editor, deps) };
+      }
+      case 'admin.session': {
+        if (request.sessionToken) {
+          return { ok: true, data: verifyAdminSessionToken(request.sessionToken, deps) };
+        }
+        if (request.idToken) {
+          const editor = verifyAdminToken(request.idToken, deps);
+          return { ok: true, data: issueAdminSession(editor, deps) };
+        }
+        throw new ApiHandlerError('UNAUTHORIZED', 'Missing admin session');
+      }
+      case 'admin.logout':
+        return { ok: true, data: { loggedOut: true } };
       case 'admin.list':
+        authenticateAdminRequest(request, deps);
         return { ok: true, data: handleAdminList(request.payload, deps) };
       case 'admin.get':
+        authenticateAdminRequest(request, deps);
         return { ok: true, data: handleAdminGet(request.payload, deps) };
       case 'admin.create':
+        authenticateAdminRequest(request, deps);
         return { ok: true, data: handleAdminCreate(request.payload, deps) };
       case 'admin.update':
+        authenticateAdminRequest(request, deps);
         return { ok: true, data: handleAdminUpdate(request.payload, deps) };
       case 'admin.publish':
+        authenticateAdminRequest(request, deps);
         return { ok: true, data: handleAdminPublish(request.payload, deps) };
       case 'admin.unpublish':
+        authenticateAdminRequest(request, deps);
         return { ok: true, data: handleAdminUnpublish(request.payload, deps) };
     }
   } catch (error) {

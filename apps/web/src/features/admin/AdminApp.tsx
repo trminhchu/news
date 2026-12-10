@@ -1,5 +1,5 @@
 import { Route, Routes } from 'react-router-dom';
-import type { NewsApiClient } from '@news/shared';
+import type { Editor, NewsApiClient } from '@news/shared';
 import { defaultApiClient } from '../../lib/api';
 import { AdminAuthProvider, GoogleSignInPanel, useAdminAuth } from './AdminAuthContext';
 import { AdminEditorPage } from './AdminEditorPage';
@@ -7,13 +7,21 @@ import { AdminListPage } from './AdminListPage';
 
 export interface AdminAppProps {
   client?: NewsApiClient;
-  initialToken?: string | null;
+  initialEditor?: Editor | null;
 }
 
 function AdminShell({ client = defaultApiClient }: { client?: NewsApiClient }) {
-  const { idToken, sessionExpired, signOut } = useAdminAuth();
+  const { editor, isAuthenticated, isCheckingSession, sessionExpired, signOut } = useAdminAuth();
 
-  if (!idToken && !sessionExpired) {
+  if (isCheckingSession) {
+    return (
+      <div className="py-12 text-center text-sm text-stone-500" role="status">
+        Checking session…
+      </div>
+    );
+  }
+
+  if (!isAuthenticated && !sessionExpired) {
     return (
       <div className="py-8">
         <GoogleSignInPanel />
@@ -27,18 +35,25 @@ function AdminShell({ client = defaultApiClient }: { client?: NewsApiClient }) {
         <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
           Editorial Admin
         </span>
-        {idToken && (
-          <button
-            type="button"
-            onClick={signOut}
-            className="text-xs font-medium text-stone-600 hover:text-stone-900 hover:underline"
-          >
-            Sign out
-          </button>
+        {isAuthenticated && (
+          <div className="flex items-center gap-3">
+            {editor && (
+              <span className="text-xs text-stone-600">
+                {editor.name} ({editor.email})
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="text-xs font-medium text-stone-600 hover:text-stone-900 hover:underline"
+            >
+              Sign out
+            </button>
+          </div>
         )}
       </div>
 
-      {sessionExpired && !idToken && (
+      {sessionExpired && !isAuthenticated && (
         <div
           role="alert"
           className="rounded-xl border border-amber-300 bg-amber-50 p-4"
@@ -62,9 +77,9 @@ function AdminShell({ client = defaultApiClient }: { client?: NewsApiClient }) {
   );
 }
 
-export function AdminApp({ client = defaultApiClient, initialToken = null }: AdminAppProps) {
+export function AdminApp({ client = defaultApiClient, initialEditor = null }: AdminAppProps) {
   return (
-    <AdminAuthProvider initialToken={initialToken}>
+    <AdminAuthProvider client={client} initialEditor={initialEditor}>
       <AdminShell client={client} />
     </AdminAuthProvider>
   );

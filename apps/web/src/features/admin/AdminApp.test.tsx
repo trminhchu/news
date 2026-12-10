@@ -5,17 +5,25 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createNewsApiClient, type NewsApiClient } from '@news/shared';
+import { createNewsApiClient, type Editor, type NewsApiClient } from '@news/shared';
 import { AdminApp } from './AdminApp';
+
+const TEST_EDITOR: Editor = {
+  email: 'editor@news.example.com',
+  name: 'Test Editor',
+  role: 'admin',
+  active: true,
+};
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
 });
 
 function renderAdmin(
   client: NewsApiClient,
   initialEntry = '/admin',
-  initialToken: string | null = null,
+  initialEditor: Editor | null = null,
 ) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -27,7 +35,7 @@ function renderAdmin(
         <Routes>
           <Route
             path="/admin/*"
-            element={<AdminApp client={client} initialToken={initialToken} />}
+            element={<AdminApp client={client} initialEditor={initialEditor} />}
           />
         </Routes>
       </MemoryRouter>
@@ -36,17 +44,54 @@ function renderAdmin(
 }
 
 describe('AdminApp', () => {
-  it('shows sign-in panel when unauthenticated', () => {
+  it('shows sign-in panel when unauthenticated', async () => {
     const client = createNewsApiClient();
     renderAdmin(client, '/admin', null);
-    expect(screen.getByRole('heading', { name: 'Editor Sign-In' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Editor Sign-In' })).toBeInTheDocument();
+  });
+
+  it('restores admin session on reload when adminSession returns active editor', async () => {
+    const baseClient = createNewsApiClient();
+    const client: NewsApiClient = {
+      ...baseClient,
+      adminSession: vi.fn<NewsApiClient['adminSession']>().mockResolvedValueOnce({
+        ok: true,
+        data: {
+          editor: TEST_EDITOR,
+          expiresAt: '2026-12-17T12:00:00Z',
+        },
+      }),
+      adminList: vi.fn<NewsApiClient['adminList']>().mockResolvedValueOnce({
+        ok: true,
+        data: { items: [], total: 0, page: 1, pageSize: 20 },
+      }),
+    };
+
+    renderAdmin(client, '/admin', null);
+
+    expect(await screen.findByRole('heading', { name: 'Manage Articles' })).toBeInTheDocument();
+    expect(screen.getByText(/Test Editor \(editor@news\.example\.com\)/)).toBeInTheDocument();
+  });
+
+  it('signs in with mock session, signs out, and clears session', async () => {
+    const client = createNewsApiClient();
+    const user = userEvent.setup();
+    renderAdmin(client, '/admin', null);
+
+    const mockSignInBtn = await screen.findByRole('button', { name: 'Use Mock Editor Session' });
+    await user.click(mockSignInBtn);
+
+    expect(await screen.findByRole('heading', { name: 'Manage Articles' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Editor Sign-In' })).toBeInTheDocument();
   });
 
   it('lists articles when authenticated and preserves draft on token expiry', async () => {
     const baseClient = createNewsApiClient();
     const expiredCreate = vi.fn<NewsApiClient['adminCreate']>().mockResolvedValueOnce({
       ok: false,
-      error: { code: 'UNAUTHORIZED', message: 'Google ID token has expired' },
+      error: { code: 'UNAUTHORIZED', message: 'Invalid or expired session token' },
     });
 
     const client: NewsApiClient = {
@@ -55,7 +100,7 @@ describe('AdminApp', () => {
     };
 
     const user = userEvent.setup();
-    renderAdmin(client, '/admin', 'valid-token');
+    renderAdmin(client, '/admin', TEST_EDITOR);
 
     expect(await screen.findByRole('heading', { name: 'Manage Articles' })).toBeInTheDocument();
 
@@ -94,8 +139,9 @@ describe('AdminApp', () => {
 
   it('allows creating a post without cover image and with source attribution', async () => {
     const client = createNewsApiClient();
+    await client.adminLogin('test-token');
     const user = userEvent.setup();
-    renderAdmin(client, '/admin/new', 'valid-token');
+    renderAdmin(client, '/admin/new', TEST_EDITOR);
 
     expect(await screen.findByRole('heading', { name: 'New Article' })).toBeInTheDocument();
 

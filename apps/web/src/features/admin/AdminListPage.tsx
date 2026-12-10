@@ -24,7 +24,7 @@ export interface AdminListPageProps {
 }
 
 export function AdminListPage({ client = defaultApiClient }: AdminListPageProps) {
-  const { idToken, expireSession } = useAdminAuth();
+  const { isAuthenticated, expireSession } = useAdminAuth();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<ArticleStatus | ''>('');
   const [searchInput, setSearchInput] = useState('');
@@ -34,9 +34,9 @@ export function AdminListPage({ client = defaultApiClient }: AdminListPageProps)
 
   const listQuery = useQuery({
     queryKey: ['admin', 'list', { status: statusFilter, q: submittedQ, page }],
-    enabled: Boolean(idToken),
+    enabled: isAuthenticated,
     queryFn: async () => {
-      const response = await client.adminList(idToken ?? '', {
+      const response = await client.adminList({
         status: statusFilter || undefined,
         q: submittedQ || undefined,
         page,
@@ -51,13 +51,13 @@ export function AdminListPage({ client = defaultApiClient }: AdminListPageProps)
 
   const togglePublishMutation = useMutation({
     mutationFn: async (article: Article) => {
-      if (!idToken) {
+      if (!isAuthenticated) {
         throw new ApiClientError('UNAUTHORIZED', 'Sign in required');
       }
       const res =
         article.status === 'published'
-          ? await client.adminUnpublish(idToken, { id: article.id, version: article.version })
-          : await client.adminPublish(idToken, { id: article.id, version: article.version });
+          ? await client.adminUnpublish({ id: article.id, version: article.version })
+          : await client.adminPublish({ id: article.id, version: article.version });
       if (!res.ok && res.error.code === 'UNAUTHORIZED') {
         expireSession();
       }

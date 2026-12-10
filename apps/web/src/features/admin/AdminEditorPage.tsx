@@ -78,7 +78,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
   const isNew = !id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { idToken, expireSession } = useAdminAuth();
+  const { isAuthenticated, expireSession } = useAdminAuth();
 
   const categoriesQuery = useCategoriesQuery(client);
   const categories = categoriesQuery.data?.categories ?? [];
@@ -86,9 +86,9 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
 
   const articleQuery = useQuery({
     queryKey: ['admin', 'article', id],
-    enabled: !isNew && Boolean(id) && Boolean(idToken),
+    enabled: !isNew && Boolean(id) && isAuthenticated,
     queryFn: async () => {
-      const response = await client.adminGet(idToken ?? '', id ?? '');
+      const response = await client.adminGet(id ?? '');
       if (!response.ok && response.error.code === 'UNAUTHORIZED') {
         expireSession();
       }
@@ -151,7 +151,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
 
   const saveMutation = useMutation({
     mutationFn: async (mode: 'draft' | 'publish' | 'schedule' | 'unpublish') => {
-      if (!idToken) {
+      if (!isAuthenticated) {
         expireSession();
         throw new ApiClientError('UNAUTHORIZED', 'Please sign in again to save your changes.');
       }
@@ -162,7 +162,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
         : nowIso;
 
       if (isNew) {
-        const res = await client.adminCreate(idToken, {
+        const res = await client.adminCreate({
           slug: form.slug.trim() || undefined,
           title: form.title.trim(),
           summary: form.summary.trim(),
@@ -190,7 +190,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
       }
 
       if (mode === 'unpublish') {
-        const res = await client.adminUnpublish(idToken, {
+        const res = await client.adminUnpublish({
           id: current.id,
           version: current.version,
         });
@@ -200,7 +200,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
         return unwrapApiResponse(res);
       }
 
-      const updateRes = await client.adminUpdate(idToken, {
+      const updateRes = await client.adminUpdate({
         id: current.id,
         version: current.version,
         slug: current.status === 'published' ? undefined : form.slug.trim() || undefined,
@@ -222,7 +222,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
       const updated = unwrapApiResponse(updateRes);
 
       if (mode === 'publish' || mode === 'schedule') {
-        const pubRes = await client.adminPublish(idToken, {
+        const pubRes = await client.adminPublish({
           id: updated.id,
           version: updated.version,
           publishedAt: mode === 'schedule' ? scheduleIso : nowIso,
