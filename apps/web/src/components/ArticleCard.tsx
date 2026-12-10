@@ -48,9 +48,6 @@ export function ArticleCard({ article, categoryName }: ArticleCardProps) {
               <path d="M15 18h-5" />
               <path d="M10 6h8v4h-8V6Z" />
             </svg>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-stone-400">
-              {displayCategory}
-            </span>
           </div>
         )}
       </Link>

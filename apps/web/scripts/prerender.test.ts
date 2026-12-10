@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -20,9 +20,11 @@ describe('prerender', () => {
   it('generates article HTML with meta/JSON-LD, sitemap.xml, rss.xml, and robots.txt', async () => {
     const distDir = mkdtempSync(join(tmpdir(), 'news-prerender-'));
     tempDirs.push(distDir);
+    mkdirSync(join(distDir, 'assets'), { recursive: true });
+    writeFileSync(join(distDir, 'assets', 'index-test.css'), 'body{color:#111}', 'utf8');
     writeFileSync(
       join(distDir, 'index.html'),
-      '<!doctype html><html><head><title>News</title></head><body><div id="root"></div></body></html>',
+      '<!doctype html><html><head><title>News</title><link rel="stylesheet" crossorigin href="/assets/index-test.css"></head><body><div id="root"></div></body></html>',
       'utf8',
     );
 
@@ -42,6 +44,11 @@ describe('prerender', () => {
     const firstArticle = feedRes.data.items[0]!;
     const articleHtmlPath = join(distDir, 'article', `${firstArticle.slug}.html`);
     expect(existsSync(articleHtmlPath)).toBe(true);
+
+    const indexHtml = readFileSync(join(distDir, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('<style>body{color:#111}</style>');
+    expect(indexHtml).not.toContain('href="/assets/index-test.css"');
+    expect(indexHtml).toContain('window.__DEVTHINGS_SNAPSHOT__=');
 
     const html = readFileSync(articleHtmlPath, 'utf8');
     expect(html).toContain(`<title>${firstArticle.title}`);
@@ -66,9 +73,11 @@ describe('prerender', () => {
   it('throws and fails the build if the API call fails', async () => {
     const distDir = mkdtempSync(join(tmpdir(), 'news-prerender-fail-'));
     tempDirs.push(distDir);
+    mkdirSync(join(distDir, 'assets'), { recursive: true });
+    writeFileSync(join(distDir, 'assets', 'index-test.css'), 'body{color:#111}', 'utf8');
     writeFileSync(
       join(distDir, 'index.html'),
-      '<!doctype html><html><head><title>News</title></head><body><div id="root"></div></body></html>',
+      '<!doctype html><html><head><title>News</title><link rel="stylesheet" crossorigin href="/assets/index-test.css"></head><body><div id="root"></div></body></html>',
       'utf8',
     );
 

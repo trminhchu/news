@@ -29,6 +29,8 @@ export interface ApiProxyDependencies {
 export const CACHE_VERSION_KEY = 'CACHE_VERSION';
 export const KV_EDGE_TTL_SECONDS = 300;
 export const FALLBACK_EDGE_TTL_SECONDS = 60;
+export const STALE_EDGE_TTL_SECONDS = 3600;
+const CACHED_AT_HEADER = 'X-Cached-At';
 
 const CACHEABLE_ACTIONS = new Set(['home', 'list', 'article', 'categories', 'feed']);
 const MUTATING_ADMIN_ACTIONS = new Set([
@@ -155,32 +157,44 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
     const cached = await cache.match(cacheKey);
     if (cached) {
       const cachedText = await cached.text();
+      const freshTtlMs = (env.NEWS_CACHE_KV ? KV_EDGE_TTL_SECONDS : FALLBACK_EDGE_TTL_SECONDS) * 1000;
+      const cachedAt = Number(cached.headers.get(CACHED_AT_HEADER) ?? 0);
+      const isStale = cachedAt > 0 && nowFn() - cachedAt > freshTtlMs;
+
+      if (isStale) {
+        context.waitUntil(fetchAndCache());
+      }
+
       return jsonResponse(cachedText, cached.status, {
         'Cache-Control': 'public, max-age=0, must-revalidate',
-        'X-Cache': 'HIT',
+        'X-Cache': isStale ? 'STALE' : 'HIT',
       });
     }
 
-    const upstreamRes = await fetchFn(upstreamUrl.toString(), {
-      method: 'GET',
-      redirect: 'follow',
-    });
-    const rawText = await upstreamRes.text();
-    const parsed = tryParseJson(rawText);
-    const isValidOkResponse = upstreamRes.ok && parsed?.ok === true;
+    return fetchAndCache();
 
-    if (isValidOkResponse) {
-      const edgeTtl = env.NEWS_CACHE_KV ? KV_EDGE_TTL_SECONDS : FALLBACK_EDGE_TTL_SECONDS;
-      const edgeResponse = jsonResponse(rawText, 200, {
-        'Cache-Control': `public, s-maxage=${edgeTtl}, stale-while-revalidate=60`,
+    async function fetchAndCache(): Promise<Response> {
+      const upstreamRes = await fetchFn(upstreamUrl.toString(), {
+        method: 'GET',
+        redirect: 'follow',
       });
-      context.waitUntil(cache.put(cacheKey, edgeResponse));
-    }
+      const rawText = await upstreamRes.text();
+      const parsed = tryParseJson(rawText);
+      const isValidOkResponse = upstreamRes.ok && parsed?.ok === true;
 
-    return jsonResponse(rawText, upstreamRes.status, {
-      'Cache-Control': 'public, max-age=0, must-revalidate',
-      'X-Cache': isValidOkResponse ? 'MISS' : 'BYPASS',
-    });
+      if (isValidOkResponse && cache) {
+        const edgeResponse = jsonResponse(rawText, 200, {
+          'Cache-Control': `public, s-maxage=${STALE_EDGE_TTL_SECONDS}`,
+          [CACHED_AT_HEADER]: String(nowFn()),
+        });
+        context.waitUntil(cache.put(cacheKey, edgeResponse));
+      }
+
+      return jsonResponse(rawText, upstreamRes.status, {
+        'Cache-Control': 'public, max-age=0, must-revalidate',
+        'X-Cache': isValidOkResponse ? 'MISS' : 'BYPASS',
+      });
+    }
   }
 
   async function handlePost(context: PagesContext): Promise<Response> {

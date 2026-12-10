@@ -1,5 +1,5 @@
 import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ListQuery, NewsApiClient } from '@news/shared';
+import type { HomeData, ListQuery, NewsApiClient } from '@news/shared';
 import {
   ApiClientError,
   MAX_QUERY_RETRIES,
@@ -37,8 +37,29 @@ export const queryKeys = {
   article: (slug: string) => ['article', slug] as const,
 };
 
+interface DevThingsSnapshot {
+  home?: HomeData;
+  builtAt?: number;
+}
+
+declare global {
+  interface Window {
+    __DEVTHINGS_SNAPSHOT__?: DevThingsSnapshot;
+  }
+}
+
+function getBuildSnapshot(): DevThingsSnapshot | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+  return window.__DEVTHINGS_SNAPSHOT__;
+}
+
+const CATEGORIES_STALE_TIME_MS = 30 * 60_000;
+
 export function useHomeQuery(client: NewsApiClient = defaultApiClient) {
   const queryClient = useQueryClient();
+  const snapshot = client === defaultApiClient ? getBuildSnapshot() : undefined;
   return useQuery({
     queryKey: queryKeys.home,
     queryFn: async () => {
@@ -46,13 +67,19 @@ export function useHomeQuery(client: NewsApiClient = defaultApiClient) {
       queryClient.setQueryData(queryKeys.categories, { categories: data.categories });
       return data;
     },
+    initialData: snapshot?.home,
+    initialDataUpdatedAt: snapshot?.builtAt,
   });
 }
 
 export function useCategoriesQuery(client: NewsApiClient = defaultApiClient) {
+  const snapshot = client === defaultApiClient ? getBuildSnapshot() : undefined;
   return useQuery({
     queryKey: queryKeys.categories,
     queryFn: async () => unwrapApiResponse(await client.getCategories()),
+    initialData: snapshot?.home ? { categories: snapshot.home.categories } : undefined,
+    initialDataUpdatedAt: snapshot?.builtAt,
+    staleTime: CATEGORIES_STALE_TIME_MS,
   });
 }
 
