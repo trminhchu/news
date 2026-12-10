@@ -172,31 +172,4 @@ describe('Public frontend states', () => {
     const sourceLink = screen.getByRole('link', { name: 'Original Engineering Blog' });
     expect(sourceLink).toHaveAttribute('href', 'https://original.example.com/post');
   });
-
-  it('renders embedded YouTube iframe when article has embedUrl', async () => {
-    const client = createNewsApiClient();
-    const created = await client.adminCreate('dev-token', {
-      title: 'Post With YouTube Embed',
-      summary: 'A blog post with an embedded YouTube video.',
-      body: 'Video discussion below.',
-      categorySlug: 'technology',
-      tags: ['video'],
-      coverUrl: '',
-      coverAlt: '',
-      sourceName: '',
-      sourceUrl: '',
-      embedUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-      authorName: 'Minh Tran',
-      status: 'published',
-      featured: false,
-      publishedAt: '2026-12-01T10:00:00Z',
-    });
-    expect(created.ok).toBe(true);
-    if (!created.ok) return;
-
-    renderWithRouter(client, [`/article/${created.data.slug}`]);
-
-    const iframe = await screen.findByTitle('Embedded YouTube video');
-    expect(iframe).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
-  });
 });

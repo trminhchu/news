@@ -18,7 +18,6 @@ interface SeedBlueprint {
   coverAlt: string;
   sourceName?: string;
   sourceUrl?: string;
-  embedUrl?: string;
   authorName: string;
   status: 'draft' | 'published';
   featured: boolean;
@@ -439,7 +438,6 @@ export const SEED_ARTICLES: Article[] = SEED_BLUEPRINTS.map((blueprint) => ({
   coverAlt: blueprint.coverAlt,
   sourceName: blueprint.sourceName ?? '',
   sourceUrl: blueprint.sourceUrl ?? '',
-  embedUrl: blueprint.embedUrl ?? '',
   authorName: blueprint.authorName,
   status: blueprint.status,
   featured: blueprint.featured,

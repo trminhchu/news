@@ -25,7 +25,6 @@ export const ARTICLE_HEADERS = [
   'createdAt',
   'updatedAt',
   'version',
-  'embedUrl',
 ] as const;
 
 export const CATEGORY_HEADERS = ['slug', 'name', 'order'] as const;
@@ -186,7 +185,6 @@ export function articleToRow(article: Article): string[] {
     article.createdAt,
     article.updatedAt,
     String(article.version),
-    article.embedUrl,
   ].map(escapeFormulaCell);
 }
 

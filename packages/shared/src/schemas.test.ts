@@ -115,30 +115,4 @@ describe('shared schemas', () => {
     });
     expect(badSourceUrl.success).toBe(false);
   });
-
-  it('defaults embedUrl to empty string and validates YouTube/X embed URLs', () => {
-    const withDefault = articleSchema.safeParse(validArticle);
-    expect(withDefault.success).toBe(true);
-    if (withDefault.success) {
-      expect(withDefault.data.embedUrl).toBe('');
-    }
-
-    const withYouTube = articleSchema.safeParse({
-      ...validArticle,
-      embedUrl: 'https://youtu.be/dQw4w9WgXcQ',
-    });
-    expect(withYouTube.success).toBe(true);
-
-    const withX = articleSchema.safeParse({
-      ...validArticle,
-      embedUrl: 'https://x.com/OpenAI/status/1234567890123456789',
-    });
-    expect(withX.success).toBe(true);
-
-    const invalidEmbed = articleSchema.safeParse({
-      ...validArticle,
-      embedUrl: 'https://vimeo.com/123456789',
-    });
-    expect(invalidEmbed.success).toBe(false);
-  });
 });

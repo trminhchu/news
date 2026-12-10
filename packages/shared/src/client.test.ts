@@ -55,7 +55,6 @@ describe('seed data and mock API client', () => {
       tags: ['da-nang', 'hardware'],
       coverUrl: 'https://images.example.com/articles/da-nang.jpg',
       coverAlt: 'Modern innovation center facade',
-      embedUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       authorName: 'Minh Tran',
       status: 'draft',
       featured: false,
@@ -66,21 +65,7 @@ describe('seed data and mock API client', () => {
       return;
     }
     expect(created.data.slug).toBe('da-nang-tech-hub-expands');
-    expect(created.data.embedUrl).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     expect(created.data.version).toBe(1);
-
-    currentMs += 1000;
-    const updatedEmbed = await client.adminUpdate('dev-token', {
-      id: created.data.id,
-      version: created.data.version,
-      embedUrl: 'https://x.com/OpenAI/status/1234567890123456789',
-    });
-    expect(updatedEmbed.ok).toBe(true);
-    if (!updatedEmbed.ok) {
-      return;
-    }
-    expect(updatedEmbed.data.embedUrl).toBe('https://x.com/OpenAI/status/1234567890123456789');
-    expect(updatedEmbed.data.version).toBe(2);
 
     currentMs += 1000;
     const conflict = await client.adminUpdate('dev-token', {
@@ -95,12 +80,12 @@ describe('seed data and mock API client', () => {
 
     const published = await client.adminPublish('dev-token', {
       id: created.data.id,
-      version: updatedEmbed.data.version,
+      version: created.data.version,
     });
     expect(published.ok).toBe(true);
     if (published.ok) {
       expect(published.data.status).toBe('published');
-      expect(published.data.version).toBe(3);
+      expect(published.data.version).toBe(2);
     }
 
     const fetchedPublic = await client.getArticle({ slug: created.data.slug });

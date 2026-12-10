@@ -22,7 +22,6 @@ const baseArticle: ArticleSummary = {
   coverAlt: 'Example cover image',
   sourceName: '',
   sourceUrl: '',
-  embedUrl: '',
   status: 'published',
   featured: false,
   publishedAt: '2026-12-10T08:00:00.000Z',

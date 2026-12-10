@@ -3,7 +3,6 @@ import ReactMarkdown from 'react-markdown';
 import { Link, useParams } from 'react-router-dom';
 import type { NewsApiClient } from '@news/shared';
 import { ArticleCard } from '../components/ArticleCard';
-import { EmbedPlayer } from '../components/EmbedPlayer';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { ArticleDetailSkeleton } from '../components/Skeleton';
@@ -109,8 +108,6 @@ export function ArticlePage({ client = defaultApiClient }: ArticlePageProps) {
             )}
           </figure>
         )}
-
-        <EmbedPlayer url={article.embedUrl} />
 
         <div className="space-y-4 text-base leading-relaxed text-stone-800 [&_blockquote]:border-l-4 [&_blockquote]:border-stone-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-stone-900 [&_h3]:mt-6 [&_h3]:font-serif [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-stone-900 [&_li]:ml-6 [&_li]:list-disc [&_p]:leading-7 [&_strong]:font-semibold">
           <ReactMarkdown skipHtml>{article.body}</ReactMarkdown>
