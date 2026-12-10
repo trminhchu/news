@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseEmbedUrl } from './embed.js';
 
 export const API_ERROR_CODES = [
   'BAD_REQUEST',
@@ -53,6 +54,14 @@ const optionalHttpsUrlSchema = z
     message: 'URL must use https://',
   });
 
+export const optionalEmbedUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => value.length === 0 || parseEmbedUrl(value) !== null, {
+    message: 'Embed URL must be a valid https:// YouTube or X post URL',
+  });
+
 const optionalTextSchema = (max: number) => z.string().trim().max(max);
 
 const isoDateTimeSchema = z
@@ -92,6 +101,7 @@ export const articleSchema = z.object({
   coverAlt: optionalTextSchema(240).default(''),
   sourceName: optionalTextSchema(120).default(''),
   sourceUrl: optionalHttpsUrlSchema.default(''),
+  embedUrl: optionalEmbedUrlSchema.default(''),
   authorName: z.string().trim().min(1).max(120),
   status: articleStatusSchema,
   featured: z.boolean(),
@@ -200,6 +210,7 @@ export const updateArticleInputSchema = z.object({
   coverAlt: optionalTextSchema(240).optional(),
   sourceName: optionalTextSchema(120).optional(),
   sourceUrl: optionalHttpsUrlSchema.optional(),
+  embedUrl: optionalEmbedUrlSchema.optional(),
   authorName: z.string().trim().min(1).max(120).optional(),
   status: articleStatusSchema.optional(),
   featured: z.boolean().optional(),

@@ -2,7 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { slugify, type Article, type NewsApiClient } from '@news/shared';
+import { parseEmbedUrl, slugify, type Article, type NewsApiClient } from '@news/shared';
+import { EmbedPlayer } from '../../components/EmbedPlayer';
 import { ErrorState } from '../../components/ErrorState';
 import { ApiClientError, defaultApiClient, unwrapApiResponse } from '../../lib/api';
 import { useCategoriesQuery } from '../../lib/queries';
@@ -19,6 +20,7 @@ interface ArticleFormState {
   coverAlt: string;
   sourceName: string;
   sourceUrl: string;
+  embedUrl: string;
   authorName: string;
   featured: boolean;
   scheduleAtLocal: string;
@@ -45,6 +47,7 @@ function fromArticle(article: Article): ArticleFormState {
     coverAlt: article.coverAlt,
     sourceName: article.sourceName,
     sourceUrl: article.sourceUrl,
+    embedUrl: article.embedUrl,
     authorName: article.authorName,
     featured: article.featured,
     scheduleAtLocal: toLocalDateTimeInput(article.publishedAt),
@@ -63,6 +66,7 @@ function emptyForm(defaultCategory: string): ArticleFormState {
     coverAlt: '',
     sourceName: '',
     sourceUrl: '',
+    embedUrl: '',
     authorName: '',
     featured: false,
     scheduleAtLocal: '',
@@ -173,6 +177,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
           coverAlt: form.coverAlt.trim(),
           sourceName: form.sourceName.trim(),
           sourceUrl: form.sourceUrl.trim(),
+          embedUrl: form.embedUrl.trim(),
           authorName: form.authorName.trim(),
           status: mode === 'publish' || mode === 'schedule' ? 'published' : 'draft',
           featured: form.featured,
@@ -213,6 +218,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
         coverAlt: form.coverAlt.trim(),
         sourceName: form.sourceName.trim(),
         sourceUrl: form.sourceUrl.trim(),
+        embedUrl: form.embedUrl.trim(),
         authorName: form.authorName.trim(),
         featured: form.featured,
       });
@@ -457,6 +463,20 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
             />
           </div>
 
+          <div className="sm:col-span-2">
+            <label htmlFor="editor-embed-url" className="block text-sm font-medium text-stone-800">
+              Embed URL (YouTube or X)
+            </label>
+            <input
+              id="editor-embed-url"
+              type="url"
+              value={form.embedUrl}
+              onChange={(e) => updateField('embedUrl', e.target.value)}
+              placeholder="https://www.youtube.com/watch?v=... or https://x.com/.../status/..."
+              className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            />
+          </div>
+
           <div>
             <label htmlFor="editor-author" className="block text-sm font-medium text-stone-800">
               Author Name
@@ -537,6 +557,14 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
               <h2 className="mb-3 border-b border-stone-200 pb-2 text-xs font-semibold uppercase tracking-wider text-stone-500">
                 Markdown Preview
               </h2>
+              {form.embedUrl.trim() &&
+                (parseEmbedUrl(form.embedUrl.trim()) ? (
+                  <EmbedPlayer url={form.embedUrl.trim()} className="mb-6" />
+                ) : (
+                  <p className="mb-4 text-xs text-amber-700">
+                    Embed URL must be a valid https:// YouTube or X post URL.
+                  </p>
+                ))}
               <div className="space-y-4 text-base leading-relaxed text-stone-800 [&_blockquote]:border-l-4 [&_blockquote]:border-stone-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:mt-6 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:mt-4 [&_h3]:font-serif [&_h3]:text-xl [&_h3]:font-bold [&_li]:ml-6 [&_li]:list-disc [&_p]:leading-7">
                 <ReactMarkdown skipHtml>
                   {form.body || '*Start writing Markdown to preview...*'}

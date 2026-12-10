@@ -45,6 +45,7 @@ function parseArticleRecord(row: Record<string, string>): Article | null {
     coverAlt: row.coverAlt,
     sourceName: row.sourceName,
     sourceUrl: row.sourceUrl,
+    embedUrl: row.embedUrl,
     authorName: row.authorName,
     status: row.status,
     featured: parseBoolean(row.featured),

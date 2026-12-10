@@ -21,6 +21,7 @@ import {
 } from './cache.js';
 import { handleGetRequest } from './router.js';
 import {
+  ARTICLE_HEADERS,
   ARTICLES_SHEET,
   articleToRow,
   CATEGORIES_SHEET,
@@ -193,7 +194,7 @@ describe('public API router and handlers', () => {
     if (extraArticles.length > 0) {
       const startRow = articlesSheet.getLastRow() + 1;
       articlesSheet
-        .getRange(startRow, 1, extraArticles.length, 16)
+        .getRange(startRow, 1, extraArticles.length, ARTICLE_HEADERS.length)
         .setValues(extraArticles.map(articleToRow));
     }
 

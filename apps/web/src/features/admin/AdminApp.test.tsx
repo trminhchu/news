@@ -103,11 +103,24 @@ describe('AdminApp', () => {
     await user.type(screen.getByLabelText(/Summary/i), 'Summary without cover image');
     await user.type(screen.getByLabelText(/Source Name/i), 'Dev Blog');
     await user.type(screen.getByLabelText(/Source URL/i), 'https://devblog.example.com/post');
+    await user.type(
+      screen.getByLabelText(/Embed URL \(YouTube or X\)/i),
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    );
     await user.type(screen.getByLabelText('Author Name'), 'Minh Tran');
     await user.type(screen.getByLabelText(/Body \(Markdown/i), 'Post body content');
+
+    expect(screen.getByTitle('Embedded YouTube video')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save Draft' }));
 
     expect(await screen.findByText(/Saved "No Cover Blog Post"/i)).toBeInTheDocument();
+
+    const listRes = await client.adminList('valid-token');
+    expect(listRes.ok).toBe(true);
+    if (listRes.ok) {
+      const saved = listRes.data.items.find((item) => item.title === 'No Cover Blog Post');
+      expect(saved?.embedUrl).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    }
   });
 });

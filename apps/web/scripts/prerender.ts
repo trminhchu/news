@@ -79,6 +79,10 @@ function buildArticleFallbackBody(article: Article): string {
     .map((block) => `<p>${escapeHtml(block)}</p>`)
     .join('\n      ');
 
+  const embedLine = article.embedUrl
+    ? `  <p><a href="${escapeHtml(article.embedUrl)}">Embedded media</a></p>`
+    : '';
+
   const sourceLine =
     article.sourceName || article.sourceUrl
       ? `  <p>Source: ${escapeHtml(article.sourceName || article.sourceUrl)}</p>`
@@ -89,6 +93,7 @@ function buildArticleFallbackBody(article: Article): string {
     `  <h1>${escapeHtml(article.title)}</h1>`,
     `  <p>${escapeHtml(article.summary)}</p>`,
     `  <p>By ${escapeHtml(article.authorName)}</p>`,
+    ...(embedLine ? [embedLine] : []),
     `  ${paragraphs}`,
     ...(sourceLine ? [sourceLine] : []),
     '</article>',
