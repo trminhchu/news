@@ -162,7 +162,7 @@ export async function runPrerender(options?: {
   const client =
     options?.client ??
     createNewsApiClient({
-      apiUrl: process.env.VITE_API_URL,
+      apiUrl: process.env.GAS_API_URL || process.env.VITE_API_URL,
       timeoutMs: 25_000,
     });
 

@@ -4,7 +4,7 @@ export interface StructuredErrorLog {
   level: 'error' | 'warn';
   timestamp: string;
   action: string;
-  code: ApiErrorCode | 'DEPLOY_HOOK_FAILED';
+  code: ApiErrorCode | 'DEPLOY_HOOK_FAILED' | 'CACHE_PURGE_FAILED';
   message: string;
   stack?: string;
 }
@@ -22,7 +22,7 @@ const defaultLogger: ErrorLogger = {
 export function logStructuredError(
   params: {
     action: string;
-    code: ApiErrorCode | 'DEPLOY_HOOK_FAILED';
+    code: ApiErrorCode | 'DEPLOY_HOOK_FAILED' | 'CACHE_PURGE_FAILED';
     message: string;
     error?: unknown;
     nowMs?: number;

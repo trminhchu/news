@@ -1,4 +1,4 @@
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ListQuery, NewsApiClient } from '@news/shared';
 import {
   ApiClientError,
@@ -38,9 +38,14 @@ export const queryKeys = {
 };
 
 export function useHomeQuery(client: NewsApiClient = defaultApiClient) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: queryKeys.home,
-    queryFn: async () => unwrapApiResponse(await client.getHome()),
+    queryFn: async () => {
+      const data = unwrapApiResponse(await client.getHome());
+      queryClient.setQueryData(queryKeys.categories, { categories: data.categories });
+      return data;
+    },
   });
 }
 

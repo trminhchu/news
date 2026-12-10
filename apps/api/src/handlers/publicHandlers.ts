@@ -60,12 +60,28 @@ function getAllArticlesCached(deps?: HandlerDependencies): Article[] {
   }
   const fresh = listAllArticles(deps);
   setCachedJson('articles:all', fresh, CACHE_TTL_SECONDS, deps);
+  setCachedJson('articles:summaries', fresh.map(toSummary), CACHE_TTL_SECONDS, deps);
   return fresh;
+}
+
+function getAllArticleSummariesCached(deps?: HandlerDependencies): ArticleSummary[] {
+  const cached = getCachedJson<ArticleSummary[]>('articles:summaries', deps);
+  if (cached) {
+    return cached;
+  }
+  return getAllArticlesCached(deps).map(toSummary);
 }
 
 function getPublicArticles(deps?: HandlerDependencies): Article[] {
   const nowMs = deps?.now ? deps.now() : Date.now();
   return getAllArticlesCached(deps)
+    .filter((article) => isPublicArticle(article, nowMs))
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}
+
+function getPublicArticleSummaries(deps?: HandlerDependencies): ArticleSummary[] {
+  const nowMs = deps?.now ? deps.now() : Date.now();
+  return getAllArticleSummariesCached(deps)
     .filter((article) => isPublicArticle(article, nowMs))
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }
@@ -86,16 +102,16 @@ export function handleHealth(deps?: HandlerDependencies): HealthData {
 }
 
 export function handleHome(deps?: HandlerDependencies): HomeData {
-  const publicArticles = getPublicArticles(deps);
-  const featured = publicArticles.filter((article) => article.featured).slice(0, 4).map(toSummary);
-  const latest = publicArticles.slice(0, 12).map(toSummary);
+  const publicSummaries = getPublicArticleSummaries(deps);
+  const featured = publicSummaries.filter((article) => article.featured).slice(0, 4);
+  const latest = publicSummaries.slice(0, 12);
   const categories = getCategoriesCached(deps);
   return { featured, latest, categories };
 }
 
 export function handleList(params: Record<string, string | undefined>, deps?: HandlerDependencies): ListData {
   const parsed = listQuerySchema.parse(params);
-  let filtered = getPublicArticles(deps);
+  let filtered = getPublicArticleSummaries(deps);
 
   if (parsed.category) {
     filtered = filtered.filter((article) => article.categorySlug === parsed.category);
@@ -112,7 +128,7 @@ export function handleList(params: Record<string, string | undefined>, deps?: Ha
 
   const paged = paginate(filtered, parsed.page, parsed.pageSize);
   return {
-    items: paged.items.map(toSummary),
+    items: paged.items,
     total: paged.total,
     page: parsed.page,
     pageSize: parsed.pageSize,

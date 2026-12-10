@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { SEED_ARTICLES, type Article } from '@news/shared';
 import type { PropertyStore } from './cache.js';
 import {
+  CACHE_PURGE_SECRET_PROPERTY,
+  CACHE_PURGE_URL_PROPERTY,
   DEPLOY_HOOK_URL_PROPERTY,
   LAST_REBUILD_CHECK_MS_PROPERTY,
   SITE_DIRTY_PROPERTY,
@@ -139,5 +141,35 @@ describe('deployHook', () => {
 
     expect(result).toEqual({ triggered: false, reason: 'hook_failed' });
     expect(properties.getProperty(SITE_DIRTY_PROPERTY)).toBe('true');
+  });
+
+  it('calls cache purge endpoint when CACHE_PURGE_URL and CACHE_PURGE_SECRET are set', () => {
+    const properties = createMemoryProperties({
+      [DEPLOY_HOOK_URL_PROPERTY]: 'https://api.cloudflare.com/hook',
+      [SITE_DIRTY_PROPERTY]: 'true',
+      [CACHE_PURGE_URL_PROPERTY]: 'https://news.example.com/api',
+      [CACHE_PURGE_SECRET_PROPERTY]: 'secret-123',
+    });
+    const postSpy = vi.fn().mockReturnValue({
+      getResponseCode: () => 200,
+      getContentText: () => 'ok',
+    });
+    const postJsonSpy = vi.fn().mockReturnValue({
+      getResponseCode: () => 200,
+      getContentText: () => '{"ok":true}',
+    });
+
+    const result = triggerDeployIfNeeded({
+      properties,
+      hookPoster: { post: postSpy, postJson: postJsonSpy },
+      now: () => 1_700_000_000_000,
+    });
+
+    expect(result).toEqual({ triggered: true, reason: 'dirty' });
+    expect(postJsonSpy).toHaveBeenCalledWith(
+      'https://news.example.com/api',
+      { action: 'cache.purge' },
+      { 'X-Cache-Purge-Secret': 'secret-123' },
+    );
   });
 });

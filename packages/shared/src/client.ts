@@ -402,22 +402,31 @@ export function createHttpNewsApiClient(options: {
   const timeoutMs = options.timeoutMs ?? 20000;
   const baseUrl = options.apiUrl.trim();
 
+  function buildGetUrl(
+    action: string,
+    params: Record<string, string | number | undefined>,
+  ): string {
+    const search = new URLSearchParams();
+    search.set('action', action);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) {
+        search.set(key, String(value));
+      }
+    }
+    const separator = baseUrl.includes('?') ? '&' : '?';
+    return `${baseUrl}${separator}${search.toString()}`;
+  }
+
   async function requestGet<T>(
     action: string,
     params: Record<string, string | number | undefined>,
     dataSchema: z.ZodType<T>,
   ): Promise<ApiResponse<T>> {
-    const url = new URL(baseUrl);
-    url.searchParams.set('action', action);
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) {
-        url.searchParams.set(key, String(value));
-      }
-    }
+    const requestUrl = buildGetUrl(action, params);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetchFn(url.toString(), {
+      const response = await fetchFn(requestUrl, {
         method: 'GET',
         redirect: 'follow',
         signal: controller.signal,

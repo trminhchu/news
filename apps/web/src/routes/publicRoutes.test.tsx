@@ -109,11 +109,10 @@ describe('Public frontend states', () => {
 
     const heroLink = heroRegion.querySelector('h2 a');
     expect(heroLink).not.toBeNull();
+    const heroTitle = heroLink!.textContent ?? '';
     await user.click(heroLink!);
 
-    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      heroLink!.textContent ?? '',
-    );
+    expect(await screen.findByRole('heading', { level: 1, name: heroTitle })).toBeInTheDocument();
   });
 
   it('renders category empty state and 404 route', async () => {
