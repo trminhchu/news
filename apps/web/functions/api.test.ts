@@ -70,7 +70,7 @@ describe('Cloudflare Pages /api proxy', () => {
       },
     });
 
-    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec', NEWS_CACHE_KV: kv };
+    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec', DEVTHINGS_CACHE_KV: kv };
 
     const first = createContext(new Request('https://news.example.com/api?action=home'), env);
     const res1 = await proxy.handleGet(first.context);
@@ -164,7 +164,7 @@ describe('Cloudflare Pages /api proxy', () => {
       },
     });
 
-    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec', NEWS_CACHE_KV: kv };
+    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec', DEVTHINGS_CACHE_KV: kv };
 
     // Warm cache
     const read1 = createContext(new Request('https://news.example.com/api?action=home'), env);
@@ -203,7 +203,7 @@ describe('Cloudflare Pages /api proxy', () => {
         }),
     });
 
-    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec', NEWS_CACHE_KV: kv };
+    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec', DEVTHINGS_CACHE_KV: kv };
     const write = createContext(
       new Request('https://news.example.com/api', {
         method: 'POST',
@@ -224,7 +224,7 @@ describe('Cloudflare Pages /api proxy', () => {
       now: () => 555,
     });
     const env: ApiEnv = {
-      NEWS_CACHE_KV: kv,
+      DEVTHINGS_CACHE_KV: kv,
       CACHE_PURGE_SECRET: 'super-secret',
     };
 

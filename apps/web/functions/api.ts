@@ -10,7 +10,7 @@ export interface CacheLike {
 
 export interface ApiEnv {
   GAS_API_URL?: string;
-  NEWS_CACHE_KV?: KVNamespaceLike;
+  DEVTHINGS_CACHE_KV?: KVNamespaceLike;
   CACHE_PURGE_SECRET?: string;
 }
 
@@ -145,7 +145,7 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
       });
     }
 
-    const version = await readCacheVersion(env.NEWS_CACHE_KV);
+    const version = await readCacheVersion(env.DEVTHINGS_CACHE_KV);
     const normalizedParams = normalizeSearchParams(requestUrl.searchParams);
     const cacheKey = new Request(
       `https://cache.internal/v/${encodeURIComponent(version)}?${normalizedParams.toString()}`,
@@ -170,7 +170,7 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
     const isValidOkResponse = upstreamRes.ok && parsed?.ok === true;
 
     if (isValidOkResponse) {
-      const edgeTtl = env.NEWS_CACHE_KV ? KV_EDGE_TTL_SECONDS : FALLBACK_EDGE_TTL_SECONDS;
+      const edgeTtl = env.DEVTHINGS_CACHE_KV ? KV_EDGE_TTL_SECONDS : FALLBACK_EDGE_TTL_SECONDS;
       const edgeResponse = jsonResponse(rawText, 200, {
         'Cache-Control': `public, s-maxage=${edgeTtl}, stale-while-revalidate=60`,
       });
@@ -195,7 +195,7 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
       if (!expectedSecret || !providedSecret || providedSecret !== expectedSecret) {
         return errorJsonResponse('UNAUTHORIZED', 'Invalid cache purge secret', 401);
       }
-      const nextVersion = await bumpCacheVersion(env.NEWS_CACHE_KV, nowFn);
+      const nextVersion = await bumpCacheVersion(env.DEVTHINGS_CACHE_KV, nowFn);
       return jsonResponse(
         JSON.stringify({ ok: true, data: { version: nextVersion ?? '0' } }),
         200,
@@ -220,7 +220,7 @@ export function createApiProxy(deps: ApiProxyDependencies = {}) {
     const parsedResponse = tryParseJson(rawText);
 
     if (MUTATING_ADMIN_ACTIONS.has(action) && upstreamRes.ok && parsedResponse?.ok === true) {
-      context.waitUntil(bumpCacheVersion(env.NEWS_CACHE_KV, nowFn));
+      context.waitUntil(bumpCacheVersion(env.DEVTHINGS_CACHE_KV, nowFn));
     }
 
     return jsonResponse(rawText, upstreamRes.status, {
