@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createNewsApiClient, type Article, type Category, type NewsApiClient } from '@news/shared';
@@ -166,24 +166,6 @@ export function buildRobotsTxt(siteUrl: string): string {
   return `User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${siteUrl}/sitemap.xml\n`;
 }
 
-export function inlineStylesheets(html: string, distDir: string): string {
-  return html.replace(
-    /<link\s+[^>]*rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"[^>]*>/gi,
-    (fullMatch, href: string) => {
-      const cssPath = resolve(distDir, href.replace(/^\//, ''));
-      if (!existsSync(cssPath)) {
-        return fullMatch;
-      }
-      const css = readFileSync(cssPath, 'utf8').replaceAll('</style', '<\\/style');
-      return `<style>${css}</style>`;
-    },
-  );
-}
-
-export function injectSnapshot(html: string, snapshotScript: string): string {
-  return html.replace('</head>', `    ${snapshotScript}\n  </head>`);
-}
-
 export async function runPrerender(options?: {
   distDir?: string;
   siteUrl?: string;
@@ -205,28 +187,13 @@ export async function runPrerender(options?: {
     });
 
   const indexHtmlPath = resolve(distDir, 'index.html');
-  const rawTemplateHtml = readFileSync(indexHtmlPath, 'utf8');
-  const templateWithCss = inlineStylesheets(rawTemplateHtml, distDir);
+  const templateHtml = readFileSync(indexHtmlPath, 'utf8');
 
-  const [homeRes, categoriesRes] = await Promise.all([
-    client.getHome(),
-    client.getCategories(),
-  ]);
-  if (!homeRes.ok) {
-    throw new Error(`Prerender failed fetching home: ${homeRes.error.message}`);
-  }
+  const categoriesRes = await client.getCategories();
   if (!categoriesRes.ok) {
     throw new Error(`Prerender failed fetching categories: ${categoriesRes.error.message}`);
   }
   const categories = categoriesRes.data.categories;
-
-  const snapshotPayload = JSON.stringify({
-    home: homeRes.data,
-    builtAt: Date.now(),
-  }).replaceAll('<', '\\u003c');
-  const snapshotScript = `<script>window.__DEVTHINGS_SNAPSHOT__=${snapshotPayload};</script>`;
-  const templateHtml = injectSnapshot(templateWithCss, snapshotScript);
-  writeFileSync(indexHtmlPath, templateHtml, 'utf8');
 
   const allArticles: Article[] = [];
   let page = 1;

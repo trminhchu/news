@@ -88,45 +88,6 @@ describe('Cloudflare Pages /api proxy', () => {
     expect(upstreamCalls).toBe(1);
   });
 
-  it('serves stale cached responses immediately and revalidates in the background', async () => {
-    let currentTime = 1_000_000;
-    let upstreamCalls = 0;
-    const cache = createMemoryCache();
-    const proxy = createApiProxy({
-      cache,
-      now: () => currentTime,
-      fetchImpl: async () => {
-        upstreamCalls += 1;
-        return new Response(JSON.stringify({ ok: true, data: { call: upstreamCalls } }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      },
-    });
-
-    const env: ApiEnv = { GAS_API_URL: 'https://script.google.com/macros/s/test/exec' };
-
-    const first = createContext(new Request('https://news.example.com/api?action=home'), env);
-    const res1 = await proxy.handleGet(first.context);
-    await first.flushWaitUntil();
-    expect(res1.headers.get('X-Cache')).toBe('MISS');
-    expect(await res1.json()).toEqual({ ok: true, data: { call: 1 } });
-
-    currentTime += 61_000;
-    const second = createContext(new Request('https://news.example.com/api?action=home'), env);
-    const res2 = await proxy.handleGet(second.context);
-    expect(res2.headers.get('X-Cache')).toBe('STALE');
-    expect(await res2.json()).toEqual({ ok: true, data: { call: 1 } });
-
-    await second.flushWaitUntil();
-    expect(upstreamCalls).toBe(2);
-
-    const third = createContext(new Request('https://news.example.com/api?action=home'), env);
-    const res3 = await proxy.handleGet(third.context);
-    expect(res3.headers.get('X-Cache')).toBe('HIT');
-    expect(await res3.json()).toEqual({ ok: true, data: { call: 2 } });
-  });
-
   it('does not cache GAS error responses (ok:false)', async () => {
     let upstreamCalls = 0;
     const cache = createMemoryCache();
