@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 test('reader navigates from home to category to article', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('region', { name: 'Featured story' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Latest News' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Featured post' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Latest Posts' })).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Primary categories' });
   const techLink = nav.getByRole('link', { name: 'Technology' });

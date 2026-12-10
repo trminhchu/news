@@ -17,6 +17,8 @@ interface ArticleFormState {
   tagsText: string;
   coverUrl: string;
   coverAlt: string;
+  sourceName: string;
+  sourceUrl: string;
   authorName: string;
   featured: boolean;
   scheduleAtLocal: string;
@@ -41,6 +43,8 @@ function fromArticle(article: Article): ArticleFormState {
     tagsText: article.tags.join(', '),
     coverUrl: article.coverUrl,
     coverAlt: article.coverAlt,
+    sourceName: article.sourceName,
+    sourceUrl: article.sourceUrl,
     authorName: article.authorName,
     featured: article.featured,
     scheduleAtLocal: toLocalDateTimeInput(article.publishedAt),
@@ -57,6 +61,8 @@ function emptyForm(defaultCategory: string): ArticleFormState {
     tagsText: '',
     coverUrl: '',
     coverAlt: '',
+    sourceName: '',
+    sourceUrl: '',
     authorName: '',
     featured: false,
     scheduleAtLocal: '',
@@ -165,6 +171,8 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
           tags: parseTags(),
           coverUrl: form.coverUrl.trim(),
           coverAlt: form.coverAlt.trim(),
+          sourceName: form.sourceName.trim(),
+          sourceUrl: form.sourceUrl.trim(),
           authorName: form.authorName.trim(),
           status: mode === 'publish' || mode === 'schedule' ? 'published' : 'draft',
           featured: form.featured,
@@ -203,6 +211,8 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
         tags: parseTags(),
         coverUrl: form.coverUrl.trim(),
         coverAlt: form.coverAlt.trim(),
+        sourceName: form.sourceName.trim(),
+        sourceUrl: form.sourceUrl.trim(),
         authorName: form.authorName.trim(),
         featured: form.featured,
       });
@@ -392,12 +402,11 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
 
           <div>
             <label htmlFor="editor-cover-url" className="block text-sm font-medium text-stone-800">
-              Cover Image URL (HTTPS)
+              Cover Image URL (HTTPS, optional)
             </label>
             <input
               id="editor-cover-url"
               type="url"
-              required
               value={form.coverUrl}
               onChange={(e) => updateField('coverUrl', e.target.value)}
               placeholder="https://..."
@@ -407,15 +416,43 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
 
           <div>
             <label htmlFor="editor-cover-alt" className="block text-sm font-medium text-stone-800">
-              Cover Alt Text
+              Cover Alt Text (optional)
             </label>
             <input
               id="editor-cover-alt"
               type="text"
-              required
               maxLength={240}
               value={form.coverAlt}
               onChange={(e) => updateField('coverAlt', e.target.value)}
+              className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="editor-source-name" className="block text-sm font-medium text-stone-800">
+              Source Name (optional)
+            </label>
+            <input
+              id="editor-source-name"
+              type="text"
+              maxLength={120}
+              value={form.sourceName}
+              onChange={(e) => updateField('sourceName', e.target.value)}
+              placeholder="e.g. Smashing Magazine"
+              className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-stone-900"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="editor-source-url" className="block text-sm font-medium text-stone-800">
+              Source URL (HTTPS, optional)
+            </label>
+            <input
+              id="editor-source-url"
+              type="url"
+              value={form.sourceUrl}
+              onChange={(e) => updateField('sourceUrl', e.target.value)}
+              placeholder="https://..."
               className="mt-1 w-full rounded-md border border-stone-300 px-3 py-2 text-sm text-stone-900"
             />
           </div>
@@ -458,7 +495,7 @@ export function AdminEditorPage({ client = defaultApiClient }: AdminEditorPagePr
               className="h-4 w-4 rounded border-stone-300"
             />
             <label htmlFor="editor-featured" className="text-sm font-medium text-stone-800">
-              Featured story on home page
+              Featured post on home page
             </label>
           </div>
 

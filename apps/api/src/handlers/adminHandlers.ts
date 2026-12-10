@@ -151,9 +151,12 @@ export function handleAdminUpdate(payload: unknown, deps?: AdminDependencies): A
     }
 
     const nowIso = new Date(deps?.now ? deps.now() : Date.now()).toISOString();
+    const definedUpdates = Object.fromEntries(
+      Object.entries(input).filter(([, value]) => value !== undefined),
+    );
     const updated = articleSchema.parse({
       ...existing,
-      ...input,
+      ...definedUpdates,
       slug: nextSlug,
       updatedAt: nowIso,
       version: existing.version + 1,

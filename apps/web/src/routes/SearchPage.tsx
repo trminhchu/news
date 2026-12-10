@@ -20,8 +20,8 @@ export function SearchPage({ client = defaultApiClient }: SearchPageProps) {
 
   useDocumentMeta({
     title: queryParam
-      ? `Search: ${queryParam} — The Daily Dispatch`
-      : 'Search — The Daily Dispatch',
+      ? `Search: ${queryParam} — The Development of Things`
+      : 'Search — The Development of Things',
     canonicalPath: '/search',
   });
   const pageParam = Number(searchParams.get('page') ?? '1');

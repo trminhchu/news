@@ -23,13 +23,12 @@ function escapeXml(text: string): string {
 
 function buildArticleHeadTags(article: Article, siteUrl: string): string {
   const canonicalUrl = `${siteUrl}/article/${encodeURIComponent(article.slug)}`;
-  const title = `${article.title} — The Daily Dispatch`;
-  const jsonLd = JSON.stringify({
+  const title = `${article.title} — The Development of Things`;
+  const jsonLdPayload: Record<string, unknown> = {
     '@context': 'https://schema.org',
-    '@type': 'NewsArticle',
+    '@type': 'BlogPosting',
     headline: article.title,
     description: article.summary,
-    image: [article.coverUrl],
     datePublished: article.publishedAt,
     dateModified: article.updatedAt,
     author: {
@@ -40,9 +39,13 @@ function buildArticleHeadTags(article: Article, siteUrl: string): string {
       '@type': 'WebPage',
       '@id': canonicalUrl,
     },
-  }).replaceAll('<', '\\u003c');
+  };
+  if (article.coverUrl) {
+    jsonLdPayload.image = [article.coverUrl];
+  }
+  const jsonLd = JSON.stringify(jsonLdPayload).replaceAll('<', '\\u003c');
 
-  return [
+  const tags = [
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(article.summary)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
@@ -50,16 +53,22 @@ function buildArticleHeadTags(article: Article, siteUrl: string): string {
     `<meta property="og:title" content="${escapeHtml(article.title)}" />`,
     `<meta property="og:description" content="${escapeHtml(article.summary)}" />`,
     `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
-    `<meta property="og:image" content="${escapeHtml(article.coverUrl)}" />`,
+    ...(article.coverUrl
+      ? [`<meta property="og:image" content="${escapeHtml(article.coverUrl)}" />`]
+      : []),
     `<meta property="article:published_time" content="${escapeHtml(article.publishedAt)}" />`,
     `<meta property="article:modified_time" content="${escapeHtml(article.updatedAt)}" />`,
     `<meta property="article:author" content="${escapeHtml(article.authorName)}" />`,
-    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:card" content="${article.coverUrl ? 'summary_large_image' : 'summary'}" />`,
     `<meta name="twitter:title" content="${escapeHtml(article.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(article.summary)}" />`,
-    `<meta name="twitter:image" content="${escapeHtml(article.coverUrl)}" />`,
+    ...(article.coverUrl
+      ? [`<meta name="twitter:image" content="${escapeHtml(article.coverUrl)}" />`]
+      : []),
     `<script type="application/ld+json">${jsonLd}</script>`,
-  ].join('\n    ');
+  ];
+
+  return tags.join('\n    ');
 }
 
 function buildArticleFallbackBody(article: Article): string {
@@ -70,12 +79,18 @@ function buildArticleFallbackBody(article: Article): string {
     .map((block) => `<p>${escapeHtml(block)}</p>`)
     .join('\n      ');
 
+  const sourceLine =
+    article.sourceName || article.sourceUrl
+      ? `  <p>Source: ${escapeHtml(article.sourceName || article.sourceUrl)}</p>`
+      : '';
+
   return [
     '<article>',
     `  <h1>${escapeHtml(article.title)}</h1>`,
     `  <p>${escapeHtml(article.summary)}</p>`,
     `  <p>By ${escapeHtml(article.authorName)}</p>`,
     `  ${paragraphs}`,
+    ...(sourceLine ? [sourceLine] : []),
     '</article>',
   ].join('\n      ');
 }
@@ -132,9 +147,9 @@ export function buildRssXml(articles: Article[], siteUrl: string): string {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0">',
     '<channel>',
-    '  <title>The Daily Dispatch</title>',
+    '  <title>DevThings — The Development of Things</title>',
     `  <link>${escapeXml(siteUrl)}</link>`,
-    '  <description>Independent reporting across world news, technology, economy, and culture.</description>',
+    "  <description>A blog site for everything I'm interested in.</description>",
     ...items,
     '</channel>',
     '</rss>',

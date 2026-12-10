@@ -3,7 +3,7 @@ import { useDocumentMeta } from '../lib/meta';
 
 export function NotFoundPage() {
   useDocumentMeta({
-    title: '404 — Page not found — The Daily Dispatch',
+    title: '404 — Page not found — The Development of Things',
   });
   return (
     <div className="py-12">

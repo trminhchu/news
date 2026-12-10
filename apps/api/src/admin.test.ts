@@ -354,4 +354,54 @@ describe('admin mutations, conflicts, locks, and formula escaping', () => {
     const articlesSheet = deps.spreadsheet.sheets.get(ARTICLES_SHEET)!;
     expect(articlesSheet.getLastRow()).toBe(SEED_ARTICLES.length + 2);
   });
+
+  it('supports optional cover image and source attribution fields', () => {
+    const deps = setupAdminEnv();
+
+    const createRes = handlePostRequest(
+      JSON.stringify({
+        action: 'admin.create',
+        idToken: 'valid-token',
+        payload: {
+          title: 'Cross-Posted Engineering Note',
+          summary: 'Summary of a post syndicated from another site.',
+          body: 'Detailed engineering notes.',
+          categorySlug: 'technology',
+          tags: ['engineering'],
+          authorName: 'Editor',
+          sourceName: 'Engineering Blog',
+          sourceUrl: 'https://engineering.example.com/post-1',
+          status: 'published',
+          featured: false,
+          publishedAt: '2026-12-09T12:00:00.000Z',
+        },
+      }),
+      deps,
+    );
+    expect(createRes.ok).toBe(true);
+    if (!createRes.ok) return;
+    const created = articleSchema.parse(createRes.data);
+    expect(created.coverUrl).toBe('');
+    expect(created.coverAlt).toBe('');
+    expect(created.sourceName).toBe('Engineering Blog');
+    expect(created.sourceUrl).toBe('https://engineering.example.com/post-1');
+
+    const updateRes = handlePostRequest(
+      JSON.stringify({
+        action: 'admin.update',
+        idToken: 'valid-token',
+        payload: {
+          id: created.id,
+          version: created.version,
+          title: 'Cross-Posted Engineering Note (Updated)',
+        },
+      }),
+      deps,
+    );
+    expect(updateRes.ok).toBe(true);
+    if (!updateRes.ok) return;
+    const updated = articleSchema.parse(updateRes.data);
+    expect(updated.sourceName).toBe('Engineering Blog');
+    expect(updated.sourceUrl).toBe('https://engineering.example.com/post-1');
+  });
 });

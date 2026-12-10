@@ -46,12 +46,14 @@ export const articleStatusSchema = z.enum(ARTICLE_STATUSES);
 
 const HTTPS_URL_REGEX = /^https:\/\/[^\s/$.?#][^\s]*$/i;
 
-const httpsUrlSchema = z
+const optionalHttpsUrlSchema = z
   .string()
   .trim()
-  .refine((value) => HTTPS_URL_REGEX.test(value), {
+  .refine((value) => value.length === 0 || HTTPS_URL_REGEX.test(value), {
     message: 'URL must use https://',
   });
+
+const optionalTextSchema = (max: number) => z.string().trim().max(max);
 
 const isoDateTimeSchema = z
   .string()
@@ -86,8 +88,10 @@ export const articleSchema = z.object({
   body: z.string().min(1).max(45000),
   categorySlug: z.string().trim().min(1).max(80),
   tags: z.array(z.string().trim().min(1).max(40)).max(20),
-  coverUrl: httpsUrlSchema,
-  coverAlt: z.string().trim().min(1).max(240),
+  coverUrl: optionalHttpsUrlSchema.default(''),
+  coverAlt: optionalTextSchema(240).default(''),
+  sourceName: optionalTextSchema(120).default(''),
+  sourceUrl: optionalHttpsUrlSchema.default(''),
   authorName: z.string().trim().min(1).max(120),
   status: articleStatusSchema,
   featured: z.boolean(),
@@ -181,7 +185,7 @@ export const createArticleInputSchema = articleSchema
   .extend({
     slug: z.string().trim().max(160).optional(),
   });
-export type CreateArticleInput = z.infer<typeof createArticleInputSchema>;
+export type CreateArticleInput = z.input<typeof createArticleInputSchema>;
 
 export const updateArticleInputSchema = z.object({
   id: z.string().trim().uuid(),
@@ -192,8 +196,10 @@ export const updateArticleInputSchema = z.object({
   body: z.string().min(1).max(45000).optional(),
   categorySlug: z.string().trim().min(1).max(80).optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
-  coverUrl: httpsUrlSchema.optional(),
-  coverAlt: z.string().trim().min(1).max(240).optional(),
+  coverUrl: optionalHttpsUrlSchema.optional(),
+  coverAlt: optionalTextSchema(240).optional(),
+  sourceName: optionalTextSchema(120).optional(),
+  sourceUrl: optionalHttpsUrlSchema.optional(),
   authorName: z.string().trim().min(1).max(120).optional(),
   status: articleStatusSchema.optional(),
   featured: z.boolean().optional(),

@@ -30,7 +30,7 @@ function upsertCanonicalLink(href: string) {
 
 export function useDocumentMeta({
   title,
-  description = 'Independent reporting across world news, technology, economy, and culture.',
+  description = "A blog site for everything I'm interested in.",
   canonicalPath,
   ogType = 'website',
   ogImage,

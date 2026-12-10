@@ -10,18 +10,20 @@ export interface ArticleCardProps {
 export function ArticleCard({ article, categoryName }: ArticleCardProps) {
   return (
     <article className="group flex flex-col overflow-hidden rounded-lg border border-stone-200 bg-white transition-shadow hover:shadow-md">
-      <Link
-        to={`/article/${article.slug}`}
-        className="block aspect-[16/9] w-full overflow-hidden bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
-      >
-        <img
-          src={article.coverUrl}
-          alt={article.coverAlt}
-          loading="lazy"
-          decoding="async"
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-        />
-      </Link>
+      {article.coverUrl && (
+        <Link
+          to={`/article/${article.slug}`}
+          className="block aspect-[16/9] w-full overflow-hidden bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+        >
+          <img
+            src={article.coverUrl}
+            alt={article.coverAlt}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+          />
+        </Link>
+      )}
 
       <div className="flex flex-1 flex-col p-4">
         <div className="mb-2 flex items-center justify-between gap-2 text-xs">

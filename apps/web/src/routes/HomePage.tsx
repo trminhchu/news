@@ -15,7 +15,7 @@ export interface HomePageProps {
 
 export function HomePage({ client = defaultApiClient }: HomePageProps) {
   useDocumentMeta({
-    title: 'The Daily Dispatch — Independent News & Analysis',
+    title: 'DevThings - The development of things',
     canonicalPath: '/',
   });
   const homeQuery = useHomeQuery(client);
@@ -52,15 +52,15 @@ export function HomePage({ client = defaultApiClient }: HomePageProps) {
   if (!heroArticle && latestWithoutHero.length === 0) {
     return (
       <EmptyState
-        title="No stories published yet"
-        description="Check back soon for the latest reporting and analysis."
+        title="No posts published yet"
+        description="Check back soon for new blog posts."
       />
     );
   }
 
   return (
     <div className="space-y-12">
-      <h1 className="sr-only">The Daily Dispatch — Top Stories</h1>
+      <h1 className="sr-only">DevThings — The Development of Things</h1>
 
       {heroArticle && (
         <Hero article={heroArticle} categoryName={categoryMap.get(heroArticle.categorySlug)} />
@@ -86,7 +86,7 @@ export function HomePage({ client = defaultApiClient }: HomePageProps) {
       {latestWithoutHero.length > 0 && (
         <section aria-labelledby="latest-heading">
           <h2 id="latest-heading" className="mb-5 font-serif text-2xl font-bold text-stone-900">
-            Latest News
+            Latest Posts
           </h2>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {latestWithoutHero.map((article) => (

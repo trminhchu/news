@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +58,7 @@ describe('Public frontend states', () => {
     const emptyClient = createNewsApiClient({ seedArticles: [] });
     renderWithRouter(emptyClient, ['/']);
 
-    expect(await screen.findByText('No stories published yet')).toBeInTheDocument();
+    expect(await screen.findByText('No posts published yet')).toBeInTheDocument();
   });
 
   it('renders error state and recovers on retry', async () => {
@@ -85,7 +85,7 @@ describe('Public frontend states', () => {
     await user.click(screen.getByRole('button', { name: /try again/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole('region', { name: /featured story/i })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: /featured post/i })).toBeInTheDocument();
     });
     expect(getHomeSpy).toHaveBeenCalledTimes(2);
   });
@@ -95,11 +95,11 @@ describe('Public frontend states', () => {
     const user = userEvent.setup();
     renderWithRouter(client, ['/']);
 
-    const heroRegion = await screen.findByRole('region', { name: /featured story/i });
+    const heroRegion = await screen.findByRole('region', { name: /featured post/i });
     const heroImg = heroRegion.querySelector('img');
     expect(heroImg).toHaveAttribute('loading', 'eager');
 
-    const latestHeading = screen.getByRole('heading', { name: 'Latest News' });
+    const latestHeading = screen.getByRole('heading', { name: 'Latest Posts' });
     const latestSection = latestHeading.closest('section');
     const cardImgs = latestSection?.querySelectorAll('img') ?? [];
     expect(cardImgs.length).toBeGreaterThan(0);
@@ -134,5 +134,42 @@ describe('Public frontend states', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('article').length).toBeGreaterThan(0);
     });
+  });
+
+  it('renders article without cover image and displays source section when present', async () => {
+    const client = createNewsApiClient();
+    const created = await client.adminCreate('dev-token', {
+      title: 'Post Without Cover Image',
+      summary: 'A blog post with no cover image and a source link.',
+      body: 'Body content here.',
+      categorySlug: 'technology',
+      tags: ['blog'],
+      coverUrl: '',
+      coverAlt: '',
+      sourceName: 'Original Engineering Blog',
+      sourceUrl: 'https://original.example.com/post',
+      authorName: 'Minh Tran',
+      status: 'published',
+      featured: false,
+      publishedAt: '2026-12-01T10:00:00Z',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    renderWithRouter(client, [`/article/${created.data.slug}`]);
+
+    const heading = await screen.findByRole('heading', {
+      level: 1,
+      name: 'Post Without Cover Image',
+    });
+    expect(heading).toBeInTheDocument();
+    const mainArticle = heading.closest('article');
+    expect(mainArticle).not.toBeNull();
+    expect(within(mainArticle!).queryByRole('img')).not.toBeInTheDocument();
+
+    const sourceAside = screen.getByRole('complementary', { name: 'Post source' });
+    expect(sourceAside).toHaveTextContent('Source:');
+    const sourceLink = screen.getByRole('link', { name: 'Original Engineering Blog' });
+    expect(sourceLink).toHaveAttribute('href', 'https://original.example.com/post');
   });
 });

@@ -47,7 +47,7 @@ describe('prerender', () => {
     expect(html).toContain(`<title>${firstArticle.title}`);
     expect(html).toContain('property="og:title"');
     expect(html).toContain('name="twitter:card"');
-    expect(html).toContain('"@type":"NewsArticle"');
+    expect(html).toContain('"@type":"BlogPosting"');
     expect(html).toContain(`<h1>${firstArticle.title}</h1>`);
 
     const sitemap = readFileSync(join(distDir, 'sitemap.xml'), 'utf8');

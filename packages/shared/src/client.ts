@@ -79,7 +79,7 @@ function paginate<T>(items: T[], page: number, pageSize: number): { items: T[]; 
   };
 }
 
-function ok<T>(dataSchema: z.ZodType<T>, data: T): ApiResponse<T> {
+function ok<T>(dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>, data: T): ApiResponse<T> {
   const parsed = dataSchema.safeParse(data);
   if (!parsed.success) {
     return {
@@ -285,6 +285,8 @@ export function createMockNewsApiClient(options: {
         tags: [...parsed.data.tags],
         coverUrl: parsed.data.coverUrl,
         coverAlt: parsed.data.coverAlt,
+        sourceName: parsed.data.sourceName,
+        sourceUrl: parsed.data.sourceUrl,
         authorName: parsed.data.authorName,
         status: parsed.data.status,
         featured: parsed.data.featured,
@@ -330,6 +332,8 @@ export function createMockNewsApiClient(options: {
         tags: parsed.data.tags ? [...parsed.data.tags] : existing.tags,
         coverUrl: parsed.data.coverUrl ?? existing.coverUrl,
         coverAlt: parsed.data.coverAlt ?? existing.coverAlt,
+        sourceName: parsed.data.sourceName ?? existing.sourceName,
+        sourceUrl: parsed.data.sourceUrl ?? existing.sourceUrl,
         authorName: parsed.data.authorName ?? existing.authorName,
         status: parsed.data.status ?? existing.status,
         featured: parsed.data.featured ?? existing.featured,
@@ -420,7 +424,7 @@ export function createHttpNewsApiClient(options: {
   async function requestGet<T>(
     action: string,
     params: Record<string, string | number | undefined>,
-    dataSchema: z.ZodType<T>,
+    dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>,
   ): Promise<ApiResponse<T>> {
     const requestUrl = buildGetUrl(action, params);
     const controller = new AbortController();
@@ -452,7 +456,7 @@ export function createHttpNewsApiClient(options: {
     action: string,
     idToken: string,
     payload: unknown,
-    dataSchema: z.ZodType<T>,
+    dataSchema: z.ZodType<T, z.ZodTypeDef, unknown>,
   ): Promise<ApiResponse<T>> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);

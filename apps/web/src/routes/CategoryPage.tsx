@@ -29,8 +29,8 @@ export function CategoryPage({ client = defaultApiClient }: CategoryPageProps) {
   }, [categoriesQuery.data?.categories, slug]);
 
   useDocumentMeta({
-    title: `${categoryName} — The Daily Dispatch`,
-    description: `Latest ${categoryName} stories and reporting from The Daily Dispatch.`,
+    title: `${categoryName} — The Development of Things`,
+    description: `Latest ${categoryName} post from The Development of Things.`,
     canonicalPath: `/category/${slug}`,
   });
 

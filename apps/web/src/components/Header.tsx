@@ -52,7 +52,7 @@ export function Header({ categories, initialQuery = '' }: HeaderProps) {
               to="/"
               className="font-serif text-2xl font-bold tracking-tight text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
             >
-              The Daily Dispatch
+              DevThings
             </Link>
           </div>
 

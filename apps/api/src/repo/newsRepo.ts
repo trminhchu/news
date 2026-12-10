@@ -43,6 +43,8 @@ function parseArticleRecord(row: Record<string, string>): Article | null {
     tags: parseTags(row.tags),
     coverUrl: row.coverUrl,
     coverAlt: row.coverAlt,
+    sourceName: row.sourceName,
+    sourceUrl: row.sourceUrl,
     authorName: row.authorName,
     status: row.status,
     featured: parseBoolean(row.featured),

@@ -11,10 +11,10 @@ export function Footer({ categories }: FooterProps) {
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <Link to="/" className="font-serif text-lg font-bold text-stone-900">
-            The Daily Dispatch
+            The Development of Things
           </Link>
           <p className="mt-1 text-sm text-stone-600">
-            Independent reporting across world news, technology, business, and culture.
+            A blog site for everything I'm interested in.
           </p>
         </div>
 

@@ -9,7 +9,14 @@ import {
   SITE_DIRTY_PROPERTY,
   triggerDeployIfNeeded,
 } from './deployHook.js';
-import { ARTICLES_SHEET, articleToRow, setupSheets, type SheetLike, type SpreadsheetLike } from './repo/sheets.js';
+import {
+  ARTICLE_HEADERS,
+  ARTICLES_SHEET,
+  articleToRow,
+  setupSheets,
+  type SheetLike,
+  type SpreadsheetLike,
+} from './repo/sheets.js';
 
 function createMemoryProperties(initial: Record<string, string> = {}): PropertyStore {
   const map = new Map<string, string>(Object.entries(initial));
@@ -96,7 +103,7 @@ describe('deployHook', () => {
       publishedAt: '2026-12-09T12:05:00.000Z',
     };
     const sheet = spreadsheet.sheets.get(ARTICLES_SHEET)!;
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, 16).setValues([articleToRow(scheduled)]);
+    sheet.getRange(sheet.getLastRow() + 1, 1, 1, ARTICLE_HEADERS.length).setValues([articleToRow(scheduled)]);
 
     const postSpy = vi.fn().mockReturnValue({
       getResponseCode: () => 200,

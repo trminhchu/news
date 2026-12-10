@@ -91,4 +91,23 @@ describe('AdminApp', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('Preserved Draft Title');
     expect(screen.getByLabelText(/Body \(Markdown/i)).toHaveValue('## Draft Heading');
   });
+
+  it('allows creating a post without cover image and with source attribution', async () => {
+    const client = createNewsApiClient();
+    const user = userEvent.setup();
+    renderAdmin(client, '/admin/new', 'valid-token');
+
+    expect(await screen.findByRole('heading', { name: 'New Article' })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Title'), 'No Cover Blog Post');
+    await user.type(screen.getByLabelText(/Summary/i), 'Summary without cover image');
+    await user.type(screen.getByLabelText(/Source Name/i), 'Dev Blog');
+    await user.type(screen.getByLabelText(/Source URL/i), 'https://devblog.example.com/post');
+    await user.type(screen.getByLabelText('Author Name'), 'Minh Tran');
+    await user.type(screen.getByLabelText(/Body \(Markdown/i), 'Post body content');
+
+    await user.click(screen.getByRole('button', { name: 'Save Draft' }));
+
+    expect(await screen.findByText(/Saved "No Cover Blog Post"/i)).toBeInTheDocument();
+  });
 });

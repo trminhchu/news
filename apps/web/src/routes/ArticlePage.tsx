@@ -22,12 +22,12 @@ export function ArticlePage({ client = defaultApiClient }: ArticlePageProps) {
 
   useDocumentMeta({
     title: articleQuery.data
-      ? `${articleQuery.data.article.title} — The Daily Dispatch`
-      : 'Article — The Daily Dispatch',
+      ? `${articleQuery.data.article.title} — The Development of Things`
+      : 'Article — The Development of Things',
     description: articleQuery.data?.article.summary,
     canonicalPath: `/article/${slug}`,
     ogType: 'article',
-    ogImage: articleQuery.data?.article.coverUrl,
+    ogImage: articleQuery.data?.article.coverUrl || undefined,
   });
 
   const categoryMap = useMemo(() => {
@@ -47,7 +47,7 @@ export function ArticlePage({ client = defaultApiClient }: ArticlePageProps) {
       return (
         <EmptyState
           title="Article not found"
-          description="This story may have been moved, unpublished, or does not exist."
+          description="This post may have been moved, unpublished, or does not exist."
         />
       );
     }
@@ -92,22 +92,47 @@ export function ArticlePage({ client = defaultApiClient }: ArticlePageProps) {
           <p className="text-sm font-medium text-stone-800">By {article.authorName}</p>
         </header>
 
-        <figure className="my-8">
-          <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-stone-100">
-            <img
-              src={article.coverUrl}
-              alt={article.coverAlt}
-              loading="eager"
-              fetchPriority="high"
-              className="h-full w-full object-cover"
-            />
-          </div>
-          <figcaption className="mt-2 text-xs text-stone-500">{article.coverAlt}</figcaption>
-        </figure>
+        {article.coverUrl && (
+          <figure className="my-8">
+            <div className="aspect-[16/9] w-full overflow-hidden rounded-xl bg-stone-100">
+              <img
+                src={article.coverUrl}
+                alt={article.coverAlt}
+                loading="eager"
+                fetchPriority="high"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            {article.coverAlt && (
+              <figcaption className="mt-2 text-xs text-stone-500">{article.coverAlt}</figcaption>
+            )}
+          </figure>
+        )}
 
         <div className="space-y-4 text-base leading-relaxed text-stone-800 [&_blockquote]:border-l-4 [&_blockquote]:border-stone-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_h2]:mt-8 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:text-stone-900 [&_h3]:mt-6 [&_h3]:font-serif [&_h3]:text-xl [&_h3]:font-bold [&_h3]:text-stone-900 [&_li]:ml-6 [&_li]:list-disc [&_p]:leading-7 [&_strong]:font-semibold">
           <ReactMarkdown skipHtml>{article.body}</ReactMarkdown>
         </div>
+
+        {(article.sourceName || article.sourceUrl) && (
+          <aside
+            aria-label="Post source"
+            className="mt-8 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-700"
+          >
+            <span className="font-semibold text-stone-900">Source: </span>
+            {article.sourceUrl ? (
+              <a
+                href={article.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-stone-900 underline hover:text-stone-700"
+              >
+                {article.sourceName || article.sourceUrl}
+              </a>
+            ) : (
+              <span>{article.sourceName}</span>
+            )}
+          </aside>
+        )}
 
         {article.tags.length > 0 && (
           <footer className="mt-10 border-t border-stone-200 pt-6">
@@ -130,7 +155,7 @@ export function ArticlePage({ client = defaultApiClient }: ArticlePageProps) {
       {related.length > 0 && (
         <section aria-labelledby="related-heading" className="border-t border-stone-200 pt-10">
           <h2 id="related-heading" className="mb-6 font-serif text-2xl font-bold text-stone-900">
-            Related Stories
+            Related Posts
           </h2>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {related.map((item) => (

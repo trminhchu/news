@@ -92,4 +92,27 @@ describe('shared schemas', () => {
       true,
     );
   });
+
+  it('allows omitting cover image and accepts optional source fields', () => {
+    const parsed = articleSchema.safeParse({
+      ...validArticle,
+      coverUrl: '',
+      coverAlt: '',
+      sourceName: 'Dev Blog',
+      sourceUrl: 'https://devblog.example.com/original-post',
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.coverUrl).toBe('');
+      expect(parsed.data.coverAlt).toBe('');
+      expect(parsed.data.sourceName).toBe('Dev Blog');
+      expect(parsed.data.sourceUrl).toBe('https://devblog.example.com/original-post');
+    }
+
+    const badSourceUrl = articleSchema.safeParse({
+      ...validArticle,
+      sourceUrl: 'http://devblog.example.com/not-https',
+    });
+    expect(badSourceUrl.success).toBe(false);
+  });
 });
